@@ -1,0 +1,2 @@
+ALTER TABLE "PrinterQueue" ADD COLUMN "departmentId" INTEGER
+    REFERENCES "Department"(id) ON DELETE SET NULL ON UPDATE CASCADE;

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PrintPilot | Print Management</title>
+  <link rel="stylesheet" href="portal.css">
+  <script src="portal-config.js" defer></script>
+  <script src="portal-core.js" defer></script>
+  <script src="dashboard-components.js" defer></script>
+  <script src="quota-plans.js" defer></script>
+  <script src="admin-jobs.js" defer></script>
+  <script src="admin-overview.js" defer></script>
+  <script src="admin-forms.js" defer></script>
+  <script src="role-permissions.js" defer></script>
+  <script src="portal-accounts.js" defer></script>
+  <script src="access.js" defer></script>
+  <script src="approval-requests.js" defer></script>
+  <script src="print-activity.js" defer></script>
+  <script src="notifications.js" defer></script>
+  <script src="workspace-views.js" defer></script>
+  <script src="navigation.js" defer></script>
+  <script src="admin.js" defer></script>
+  <script src="admin-views.js" defer></script>
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <main id="access" class="access">
+    <aside class="access-aside">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>PrintPilot</a>
+      <div class="access-intro">
+        <p class="eyebrow">Central print management</p>
+        <h1>Your print operations, in one place.</h1>
+        <p>Track department printing, manage shared quotas, and review print activity.</p>
+      </div>
+    </aside>
+    <section class="access-main">
+      <div class="auth-card">
+        <h2 id="auth-title">Sign in</h2>
+        <p id="auth-description">Use your PrintPilot account to open your workspace.</p>
+        <form id="login">
+          <label>Work email or portal username<input name="username" required maxlength="128" autocomplete="username"></label>
+          <label>Password<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+          <button class="primary">Sign in</button>
+        </form>
+        <form id="signup" hidden>
+          <label>Work email<input name="email" type="email" required maxlength="128" autocomplete="username"></label>
+          <label>Department<select name="departmentId" required><option value="">Select department</option></select></label>
+          <label>Portal password<input name="password" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+          <label>Confirm password<input name="confirmation" type="password" required maxlength="64" autocomplete="new-password"></label>
+          <button class="primary">Request account</button>
+        </form>
+        <form id="employee-email" hidden>
+          <label>Work email<input name="email" type="email" required maxlength="128" autocomplete="username"></label>
+          <button class="primary">Email me a code</button>
+        </form>
+        <form id="employee-password" hidden>
+          <label>Work email<input name="email" type="email" readonly autocomplete="username"></label>
+          <label>Verification code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+          <label>New password<input name="password" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+          <label>Confirm new password<input name="confirmation" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+          <button class="primary">Verify and set password</button>
+          <button id="resend-employee-code" type="button">Resend code</button>
+        </form>
+        <form id="change-password" hidden>
+          <label>Temporary password<input name="currentPassword" type="password" required maxlength="64" autocomplete="current-password"></label>
+          <label>New password<input name="password" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+          <label>Confirm new password<input name="confirmation" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+          <button class="primary">Change password</button>
+          <button id="cancel-password-change" type="button">Sign out</button>
+        </form>
+        <p class="notice" id="auth-status" role="status"></p>
+        <div class="auth-links">
+          <a href="#employee" id="employee-link">Set up employee access</a>
+          <a href="#signup" id="signup-link">Request manager access</a>
+          <a href="#login" id="login-link" hidden>Back to sign in</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar" id="workspace-sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true"></span>PrintPilot</a>
+        <button id="sidebar-toggle" type="button" aria-controls="workspace-nav" aria-expanded="true"
+                aria-label="Hide navigation" title="Hide navigation" hidden>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 5h18M3 12h18M3 19h18"/>
+          </svg>
+        </button>
+      </div>
+      <nav id="workspace-nav" aria-label="Workspace">
+        <div class="nav-group">
+          <h2 class="admin-only" hidden>Dashboards</h2>
+          <a href="#overview" data-page="overview" data-icon="home" id="overview-nav">Overview</a>
+          <a href="#analytics" data-page="analytics" data-icon="chart" class="admin-only" hidden>Printers &amp; Analytics</a>
+        </div>
+        <div class="nav-group">
+          <h2 class="admin-only" hidden>Management &amp; Data Entry</h2>
+          <a href="#departments" data-page="departments" data-icon="building">Departments</a>
+          <a href="#users" data-page="users" data-icon="people">Users &amp; Access</a>
+          <a href="#master-printers" data-page="master-printers" data-icon="printer">Printers</a>
+          <a href="#quota" data-page="quota" data-icon="chart" class="admin-only" hidden>Budget Quota Allocation</a>
+          <a href="#policies" data-page="policies" data-icon="shield">Print Policies</a>
+        </div>
+        <div class="nav-group">
+          <h2 class="admin-only" hidden>Requests &amp; Approvals</h2>
+          <a href="#requests" data-page="requests" data-icon="check" id="approvals-nav">Quota requests</a>
+        </div>
+        <div class="nav-group">
+          <h2 class="admin-only" hidden>Reports</h2>
+          <a href="#reports" data-page="reports" data-icon="chart">Reports</a>
+        </div>
+        <div class="nav-group">
+          <h2 class="admin-only" hidden>Logs</h2>
+          <a href="#activity" data-page="activity" data-icon="file" id="activity-nav">Print activity</a>
+          <a href="/api/dashboard/reports/usage" data-icon="upload" id="usage-export" download hidden>Export printing report</a>
+          <a href="#audit" data-page="audit" data-icon="shield" hidden>Audit Log</a>
+        </div>
+        <div class="nav-group">
+          <h2 class="admin-only" hidden>System</h2>
+          <a href="#roles" data-page="roles" data-icon="shield">Roles &amp; Access</a>
+          <a href="#settings" data-page="settings" data-icon="settings">Settings</a>
+        </div>
+      </nav>
+      <button id="open-profile" class="identity" type="button" aria-haspopup="dialog" aria-controls="profile-dialog" aria-labelledby="profile-title username role" title="My profile">
+        <span class="avatar" id="avatar" aria-hidden="true"></span>
+        <span><strong id="username"></strong><small id="role"></small></span>
+      </button>
+    </aside>
+    <div class="workspace-main">
+      <main class="content">
+        <div class="page-heading">
+          <div>
+            <div class="title-row">
+              <h1 id="heading"></h1>
+              <button id="notifications-button" data-icon="bell" type="button" aria-label="Notifications" title="Notifications" aria-haspopup="dialog" aria-controls="notifications" hidden></button>
+            </div>
+            <p id="page-description"></p>
+          </div>
+          <div class="page-heading-actions">
+            <a href="#overview" id="executive-activity-back" class="button-link" hidden>Back to Executive Overview</a>
+            <a href="#overview" id="personal-usage-back" class="button-link" hidden>Back to Overview</a>
+            <a href="#my-usage" id="personal-usage-link" class="button-link" data-icon="chart" hidden>My Print Usage</a>
+            <a href="/api/dashboard/reports/usage" id="overview-usage-export" class="button-link" data-icon="upload" download hidden>Export Printing Report</a>
+            <button id="open-request" class="primary" data-icon="send" type="button" hidden>Request More Quota</button>
+          </div>
+        </div>
+        <p class="notice" id="status" role="status"></p>
+        <div id="overview" data-panel>
+          <section class="admin-hero admin-only" id="organisation-hero" hidden>
+            <div><h2 id="admin-greeting"></h2><p>Print activity, queue availability, and policy decisions</p></div>
+            <span id="admin-queue-health"></span>
+          </section>
+          <section id="manager-hero" class="admin-hero" data-icon="printer" hidden>
+            <div><h2 id="manager-department-name"></h2><p>Department printers, print history, and shared print quota</p></div>
+          </section>
+          <section id="employee-hero" class="admin-hero" data-icon="printer" hidden>
+            <div><h2 id="employee-greeting"></h2><p>Your print activity and shared department quota</p></div>
+          </section>
+          <div id="metrics" class="metrics"></div>
+          <div class="admin-overview admin-only" id="organisation-analytics" hidden>
+            <div class="dashboard-row dashboard-three">
+              <section class="card" id="organisation-printer-status">
+                <h2>Printer Status</h2>
+                <div id="printer-status-ring" class="dashboard-ring"></div>
+                <ul id="printer-status-legend" class="dashboard-legend"></ul>
+              </section>
+              <section class="card" id="organisation-quota-section">
+                <div class="section-heading"><h2>Quota Utilization</h2><span id="quota-window" class="secondary">This month</span></div>
+                <div id="quota-utilization-detail" class="quota-overview-usage"></div>
+              </section>
+              <section class="card" id="organisation-volume">
+                <div class="section-heading"><h2>Print Volume</h2><span class="secondary">Last 7 days</span></div>
+                <div id="dashboard-volume" class="dashboard-volume"></div>
+              </section>
+            </div>
+            <div class="dashboard-row dashboard-two" id="organisation-today-row">
+              <section class="card" id="executive-dept-overview" hidden>
+                <div class="section-heading"><h2>Department Overview</h2><span class="secondary">Last 30 days</span></div>
+                <div class="table" id="executive-dept-table"></div>
+              </section>
+              <section class="card dashboard-today">
+                <div class="section-heading"><h2>Print Jobs</h2><span>Today</span></div>
+                <div id="dashboard-today-metrics" class="dashboard-today-metrics"></div>
+              </section>
+              <section class="card" id="organisation-insights"><h2>Actionable Insights</h2><ul id="operational-insights" class="dashboard-list"></ul></section>
+            </div>
+            <section class="card dashboard-employee-activity" id="organisation-recent-jobs">
+              <div class="section-heading"><div><h2>Employee Print Activity</h2><p id="recent-activity-count" class="secondary"></p></div><a href="#activity">View all jobs</a></div>
+              <div class="table" id="admin-recent-jobs"></div>
+            </section>
+            <a href="#activity" id="executive-activity-link" class="executive-activity-link" hidden>
+              <span><strong>Employee Print Activity</strong><small>Search and review recorded print jobs</small></span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <div class="dashboard-row dashboard-two">
+              <section class="card" id="organisation-daily-activity">
+                <div class="section-heading"><h2>Daily Print Activity</h2><span class="secondary">Top departments today</span></div>
+                <div id="dashboard-department-activity"></div>
+              </section>
+              <section class="card">
+                <div class="section-heading"><h2 id="organisation-audit-title">Recent Enforcement &amp; Audit</h2><a href="#reports" id="organisation-audit-link">View audit</a></div>
+                <ul id="recent-admin-audit" class="dashboard-list"></ul>
+              </section>
+            </div>
+          </div>
+          <div class="overview-grid" id="department-overview-grid">
+            <section class="card" id="quota-summary" hidden>
+              <div class="section-heading"><h2 id="quota-summary-title" data-icon="chart">Active Department Quotas</h2><span id="manager-quota-context" class="secondary" hidden>Shared across department printers</span></div>
+              <div id="quota-meter" class="meter"></div>
+            </section>
+            <section class="card" id="printers-panel" hidden>
+              <div class="section-heading"><h2 id="printer-panel-title" data-icon="printer">Department printers</h2><span id="manager-printer-count" class="secondary" hidden></span></div>
+              <div class="table" id="printers"></div>
+            </section>
+          </div>
+          <div id="employee-activity-slot" class="personal-activity-slot">
+          <section id="employee-activity" class="card dashboard-employee-activity" hidden>
+            <div class="section-heading">
+              <h2 id="employee-activity-title">My Recent Print Activity</h2>
+              <button id="employee-history-toggle" type="button" aria-controls="employee-history-controls" aria-expanded="false">View my print history</button>
+            </div>
+            <div id="employee-history-controls" class="inline-form" hidden>
+              <label>Search history<input id="employee-history-search" type="search" maxlength="200" placeholder="Job, document, or printer"></label>
+              <label>Status<select id="employee-history-decision"><option value="">All statuses</option><option value="allow">Allowed</option><option value="block">Blocked</option><option value="hold">Held</option></select></label>
+            </div>
+            <div id="employee-jobs" class="table" aria-labelledby="employee-activity-title"></div>
+            <div id="employee-history-pager" class="pager" hidden>
+              <button id="employee-history-previous" type="button">Previous</button><span id="employee-history-page"></span><button id="employee-history-next" type="button">Next</button>
+            </div>
+          </section>
+          </div>
+          <div id="overview-extra">
+            <section class="card" id="overview-agents-panel" hidden>
+              <h2>Print Agent Status</h2><div class="table" id="overview-agents"></div>
+            </section>
+            <section class="card" id="quota-history">
+              <h2>Quota history</h2><div class="table" id="quotas"></div>
+            </section>
+            <section class="card" id="contribution-panel" hidden>
+              <h2>Print contributions this month</h2><div class="table" id="print-contributions"></div>
+            </section>
+          </div>
+          <section class="card" id="manager-request-panel" hidden>
+            <h2>Request department manager access</h2>
+            <p id="employee-manager-pending" hidden>Your request is awaiting administrator approval.</p>
+            <form id="employee-manager-request" class="inline-form">
+              <label>Requested department<select name="departmentId" required></select></label>
+              <button class="primary">Submit request</button>
+            </form>
+          </section>
+        </div>
+        <div id="my-usage" class="personal-usage-page" data-panel hidden>
+          <section class="admin-hero">
+            <div><h2 id="personal-department-name">My Print Usage</h2><p>Your print jobs and usage against your department's shared quota</p></div>
+          </section>
+          <div id="personal-usage-metrics" class="metrics"></div>
+          <section class="card">
+            <h2>My Department Quota</h2>
+            <div class="personal-quota-plans" id="personal-quota-plans"></div>
+          </section>
+          <div id="personal-activity-slot" class="personal-activity-slot"></div>
+        </div>
+        <div id="quota" data-panel hidden>
+          <section class="admin-hero">
+            <div><h2>Quota Control</h2><p>Monitor shared department allowances and usage.</p></div>
+            <a class="button-link primary" href="#quota-create" id="quota-create-link">+ Create Budget Quota Plan</a>
+          </section>
+          <div id="quota-metrics" class="metrics"></div>
+          <section class="card quota-plans-card">
+            <div class="section-heading">
+              <h2>Quota Plans</h2>
+              <label><span class="visually-hidden">Filter by plan period</span><select id="quota-filter"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option><option value="">All periods</option></select></label>
+            </div>
+            <div id="quota-plans" class="table"></div>
+          </section>
+        </div>
+        <div id="quota-create" data-panel hidden>
+          <section class="card">
+            <div class="section-heading"><h2 id="quota-form-title">Budget Quota Plan Details</h2><a href="#quota" id="quota-back">Back to Budget Quota Allocation</a></div>
+            <form id="quota-form" class="inline-form">
+              <label>Department<select name="departmentId" required></select></label>
+              <label>Plan period<select name="periodType"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></label>
+              <label>Start date<input name="startDate" type="date" required></label>
+              <label>End date<input name="endDate" type="date" aria-describedby="quota-end-help"></label>
+              <label>Page allowance<input name="allocated" type="number" min="0" max="2147483647" required></label>
+              <label id="quota-repeat"><input name="autoRenew" type="checkbox" checked> Automatically renew each period</label>
+              <button class="primary">Save quota</button>
+            </form>
+            <p class="secondary" id="quota-end-help">Leave the end date blank to use the plan's standard end date.</p>
+            <p class="secondary" id="quota-preview"></p>
+          </section>
+        </div>
+        <section class="card" id="activity" data-panel hidden>
+          <div class="section-heading">
+            <div><h2 id="print-activity-title" data-icon="file">Recent print jobs</h2><p id="manager-jobs-count" class="secondary" hidden></p></div>
+            <label>Search jobs<input id="job-search" type="search" placeholder="Employee, printer, or job ID"></label>
+            <label class="admin-only" hidden>Department<select id="job-department"><option value="">All departments</option></select></label>
+            <label class="admin-only" hidden>Printer<select id="job-printer" disabled><option value="">Choose a department first</option></select></label>
+            <label>Decision<select id="job-decision"><option value="">All statuses</option><option id="job-observed" value="observed" hidden>Observed</option><option value="allow">Allowed</option><option value="block">Blocked</option><option value="hold">Held</option></select></label>
+            <label class="admin-only" hidden>Period<select id="job-period"><option value="">All periods</option><option value="today">Today</option><option value="week">Last 7 days</option><option value="month">Last 30 days</option></select></label>
+          </div>
+          <div class="table" id="jobs"></div>
+          <div class="pager admin-only" hidden><button type="button" id="job-previous">Previous</button><span id="job-page"></span><button type="button" id="job-next">Next</button></div>
+        </section>
+        <div id="requests" data-panel hidden>
+          <div id="approval-metrics" class="metrics admin-only" hidden></div>
+          <section class="card"><div class="section-heading"><h2 id="quota-requests-title">Quota Approval Queue</h2><label class="admin-only" hidden>Status<select id="request-filter"><option value="">All requests</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label></div><div class="table" id="requests-table"></div></section>
+          <section class="card admin-only" hidden><h2>Account and Manager Access Requests</h2><div class="table" id="account-requests"></div></section>
+          <section class="card admin-only" hidden><h2>Approved Managers</h2><div class="table" id="approved-managers"></div></section>
+          <section class="card admin-only" hidden><h2>Held Print Jobs</h2><div class="table" id="held-jobs"></div></section>
+        </div>
+        <div id="analytics" data-panel hidden>
+          <div id="printer-metrics" class="metrics"></div>
+          <div class="overview-grid">
+            <section class="card"><h2 id="printer-utilization-chart-heading">Print Volume by Printer</h2><p class="secondary">Confirmed printed pages · Last 30 days</p><div id="printer-utilization-chart" class="usage-chart"></div></section>
+            <section class="card"><h2 id="department-usage-chart-heading">Department Usage</h2><p class="secondary">Confirmed printed pages · Last 30 days</p><div id="department-usage-chart" class="usage-chart"></div></section>
+          </div>
+          <section class="card"><div class="section-heading"><h2>Printer Inventory &amp; Host Mapping</h2><a href="#master-printers">Manage printers</a></div><div class="table" id="printer-analytics"></div></section>
+          <section class="card"><h2>Registered Windows Agents</h2><div class="table" id="agent-table"></div></section>
+          <section class="card">
+            <div class="section-heading"><h2>Active Print Queue</h2><span id="queue-check" class="secondary"></span></div>
+            <p class="secondary">Checks every second while this page is visible. Short jobs can finish between checks.</p>
+            <div class="table" id="observations"></div>
+          </section>
+        </div>
+        <div id="users" data-panel hidden>
+          <section class="card">
+            <h2 id="portal-user-heading">Add portal account</h2>
+            <p id="admin-promotion-help" class="secondary" hidden>Select Administrator to promote an active roster user who has completed sign-in setup.</p>
+            <p id="portal-password-note" hidden>Saving generates a temporary password. Share it securely with the user for their first sign-in.</p>
+            <form id="portal-user-form" class="inline-form">
+              <label hidden>Existing portal account<select name="adminAccountId" required disabled></select></label>
+              <label id="portal-user-identity">Workstation roster<select name="rosterUsername"></select></label>
+              <label hidden>Full name<input name="displayName" maxlength="128" disabled></label>
+              <label>Role<select id="portal-user-role" name="roleId" required></select></label>
+              <label hidden>Temporary password (optional)<input id="executive-password" name="temporaryPassword" type="password" minlength="8" maxlength="64" placeholder="Leave blank to generate" autocomplete="new-password" aria-describedby="portal-password-note" disabled></label>
+              <button id="generate-executive-password" type="button" hidden>Generate password</button>
+              <label><span id="portal-department-label">Fallback department</span><select name="departmentId"></select></label>
+              <label>Account status<select name="accountEnabled"><option value="true">Active</option><option value="false">Disabled</option></select></label>
+              <button class="primary">Save user</button>
+              <button id="portal-user-cancel" type="button" hidden>Cancel edit</button>
+            </form>
+          </section>
+          <section class="card"><div class="section-heading"><h2>User Directory &amp; Privileges</h2><label>Find users<input id="portal-user-search" type="search"></label><label>Role<select id="portal-role-filter"><option value="">All roles</option></select></label></div><div class="table" id="portal-users"></div></section>
+        </div>
+        <div id="roles" data-panel hidden>
+          <section class="card role-permissions-card">
+            <h2 id="role-permission-heading">Configure Role Permissions</h2>
+            <p class="secondary">Click a circle to turn a permission on or off, then save that role. Administrator permissions are locked.</p>
+            <div class="table role-permissions-table" id="role-permission-table" role="region" aria-labelledby="role-permission-heading"></div>
+          </section>
+        </div>
+        <div id="policies" data-panel hidden>
+          <section class="card"><h2>Create a page-limit policy</h2>
+            <form id="policy-form" class="inline-form">
+              <label>Policy name<input name="name" required maxlength="120"></label>
+              <label>Maximum pages per job<input name="maxPages" required type="number" min="1" max="2147483647"></label>
+              <label>Over-limit decision<select name="decision"><option value="block">Block</option><option value="hold">Hold for review</option></select></label>
+              <button class="primary">Create policy</button>
+            </form>
+          </section>
+          <section class="card"><h2>Print policies</h2><div class="table" id="print-policies"></div></section>
+        </div>
+        <div id="reports" data-panel hidden>
+          <div class="metrics" id="report-metrics"></div>
+          <section class="card"><h2>Export reports</h2><p class="secondary">Choose a report, then select CSV, Excel or PDF.</p><div class="report-links">
+            <a href="/api/dashboard/reports/usage" download hidden>Printing usage</a>
+            <a href="/api/dashboard/admin/reports/printers" download>Printer usage</a>
+            <a href="/api/dashboard/admin/reports/users" download>User usage</a>
+            <a href="/api/dashboard/admin/reports/quotas" download>Budget Quota</a>
+            <a href="/api/dashboard/admin/reports/audit" download>Audit log</a>
+          </div></section>
+          <section class="card"><h2>Recent audit events</h2><div class="table" id="audit-events"></div></section>
+        </div>
+        <div id="audit" data-panel hidden></div>
+        <div id="settings" data-panel hidden>
+          <div class="overview-grid">
+            <section class="card"><h2>Identity &amp; Authentication</h2><div class="table" id="system-settings"></div></section>
+            <section class="card"><h2>Notifications &amp; Print Server</h2><div class="table" id="server-settings"></div></section>
+          </div>
+          <section class="card">
+            <h2>System Configuration</h2>
+            <form class="settings-form" id="system-settings-form">
+              <label>Automatic directory sync<select name="directorySyncEnabled"><option value="true">Enabled</option><option value="false">Disabled</option></select></label>
+              <label>Sync interval<select name="directorySyncIntervalMinutes"><option value="">Daily at 01:00 (SLT)</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></label>
+              <label>Dashboard notifications<select name="notificationsEnabled"><option value="true">Enabled</option><option value="false">Disabled</option></select></label>
+              <label class="settings-note">Operational note<textarea name="operationalNote" rows="3" maxlength="2000"></textarea></label>
+              <div class="section-heading"><button class="primary">Save settings</button><button type="button" id="sync-now">Sync now</button></div>
+            </form>
+          </section>
+          <section class="card"><h2>Directory Sync Runs</h2><div class="table" id="directory-health"></div></section>
+        </div>
+        <div id="departments" data-panel hidden>
+          <section class="card"><h2>Add a department</h2>
+            <form id="department-form" class="inline-form">
+              <label>Site<select name="siteId" required><option value="">Select a site</option></select></label>
+              <label>Department name<input name="name" required maxlength="120" disabled></label>
+              <button class="primary" disabled>Add department</button>
+            </form>
+          </section>
+          <section class="card"><h2>Department directory</h2><div class="table" id="admin-departments"></div></section>
+          <section class="card" id="department-history" hidden>
+            <h2>Department print history</h2>
+            <label>Department<select id="history-department"></select></label>
+            <p id="department-history-date" class="secondary" aria-live="polite"></p>
+            <div class="table" id="department-jobs"></div>
+            <div class="pager" id="department-pager" hidden>
+              <button id="department-previous" disabled>Previous</button>
+              <span id="department-page"></span>
+              <button id="department-next" disabled>Next</button>
+            </div>
+          </section>
+        </div>
+        <div id="master-printers" data-panel hidden>
+          <section class="card"><h2>Register a printer queue</h2>
+            <form id="printer-form" class="printer-registration">
+              <fieldset>
+                <legend>Basic Information</legend>
+                <label>Site<select name="siteId" required></select></label>
+                <label>Department<select name="departmentId" required disabled></select></label>
+                <label>Printer Name<input name="name" required maxlength="120"></label>
+              </fieldset>
+              <fieldset>
+                <legend>Connection and Assignment</legend>
+                <label>Connected PC / Host PC<input name="computerName" list="printer-host-suggestions" required maxlength="63" autocomplete="off"></label>
+                <datalist id="printer-host-suggestions"></datalist>
+                <label>Registered Print Agent<input name="agentId" required maxlength="64" aria-describedby="printer-agent-help"></label>
+                <label>Windows Queue Name<input name="windowsQueue" required maxlength="200"></label>
+                <p class="secondary" id="printer-agent-help">Enter a new agent ID to register it with this queue.</p>
+              </fieldset>
+              <button class="primary">Register printer</button>
+            </form>
+          </section>
+          <section class="card"><h2>Registered printers</h2><div class="table" id="printer-inventory"></div></section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="report-export" aria-labelledby="report-export-title">
+    <h2 id="report-export-title">Export report</h2>
+    <p class="secondary">Choose a file format</p>
+    <div class="export-formats">
+      <button type="button" value="csv">CSV <small>.csv</small></button>
+      <button type="button" value="xlsx">Excel <small>.xlsx</small></button>
+      <button type="button" value="pdf">PDF <small>.pdf</small></button>
+    </div>
+    <p id="report-export-status" class="notice" role="status"></p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <dialog id="employee-log" aria-labelledby="employee-log-title">
+    <div class="section-heading">
+      <h2 id="employee-log-title">Employee print history</h2>
+      <form method="dialog"><button>Close</button></form>
+    </div>
+    <p class="secondary" id="employee-log-summary"></p>
+    <div class="table" id="employee-log-jobs"></div>
+    <div class="pager">
+      <button type="button" id="employee-log-prev">Previous</button>
+      <span id="employee-log-page" aria-live="polite"></span>
+      <button type="button" id="employee-log-next">Next</button>
+    </div>
+  </dialog>
+
+  <dialog id="job-details" aria-labelledby="job-detail-heading">
+    <h2 id="job-detail-heading">Print Job Details</h2><div class="table" id="job-detail-data"></div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <dialog id="notifications" aria-labelledby="notification-heading">
+    <div class="section-heading">
+      <h2 id="notification-heading">Notifications</h2>
+      <button type="button" id="notifications-read-all" hidden>Mark all as read</button>
+    </div>
+    <p class="secondary">Current alerts and the last 30 days of history</p>
+    <p id="notification-status" class="notice" role="status"></p><ul id="notification-data"></ul>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <dialog id="printer-details" aria-labelledby="printer-detail-heading">
+    <h2 id="printer-detail-heading">Printer Details</h2>
+    <form id="printer-details-form">
+      <label>Windows queue<input name="windowsQueue" maxlength="200"></label>
+      <details>
+        <summary>Agent monitoring settings</summary>
+        <p class="secondary">Leave blank to use local settings.</p>
+      </details>
+      <p id="printer-detail-status" class="notice" role="status"></p>
+      <div class="dialog-actions"><button id="close-printer-details" type="button">Cancel</button><button class="primary">Save details</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="printer-agent-credentials" aria-labelledby="printer-agent-credentials-heading">
+    <h2 id="printer-agent-credentials-heading">Print Agent Registration</h2>
+    <p class="secondary">Copy the token before closing. Use it with the agent ID when setting up the Windows agent on the host PC.</p>
+    <form method="dialog">
+      <label>Agent ID<input id="registered-agent-id" readonly></label>
+      <label>Agent token<input id="registered-agent-token" readonly autocomplete="off"></label>
+      <div class="dialog-actions"><button class="primary">Done</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="profile-dialog" aria-labelledby="profile-title">
+    <header class="section-heading">
+      <h2 id="profile-title">My profile</h2>
+      <button type="button" id="close-profile">Close</button>
+    </header>
+    <p class="notice" id="profile-load-status" role="status"></p>
+    <h3>Personal information</h3>
+    <dl>
+      <dt>Name</dt><dd id="profile-name"></dd>
+      <dt>Employee ID</dt><dd id="profile-id"></dd>
+      <dt>Email</dt><dd id="profile-email"></dd>
+      <dt>Department</dt><dd id="profile-department"></dd>
+    </dl>
+    <h3>Account settings</h3>
+    <dl>
+      <dt>Role</dt><dd id="profile-role"></dd>
+      <dt>Status</dt><dd id="profile-state"></dd>
+    </dl>
+    <details id="profile-security">
+      <summary>Change password</summary>
+      <p>This updates only your PrintPilot password and signs you out on all devices.</p>
+      <form id="profile-password">
+        <label>Current password<input name="currentPassword" type="password" required maxlength="128" autocomplete="current-password"></label>
+        <label>New password (8 to 64 characters)<input name="password" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+        <label>Confirm new password<input name="confirmation" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+        <p id="profile-status" class="notice" role="status"></p>
+        <button class="primary">Update password</button>
+      </form>
+    </details>
+    <footer class="dialog-actions">
+      <p class="notice" id="signout-status" role="status"></p>
+      <button id="signout" type="button">Sign out</button>
+    </footer>
+  </dialog>
+
+  <dialog id="temporary-password-dialog" aria-labelledby="temporary-password-heading">
+    <h2 id="temporary-password-heading">Temporary password</h2>
+    <p id="temporary-password-instructions"></p>
+    <form id="edit-temporary-password">
+      <label>Temporary password (8–64 characters)<input id="issued-temporary-password" name="temporaryPassword" type="text" required minlength="8" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+      <p id="temporary-password-status" role="status"></p>
+      <div class="actions">
+        <button class="primary" id="save-temporary-password" hidden>Save password</button>
+        <button type="button" id="close-temporary-password">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="request-dialog" aria-labelledby="request-title">
+    <header class="quota-request-header">
+      <h2 id="request-title">Request More Quota</h2>
+      <button id="dismiss-quota-request" type="button" aria-label="Close quota request">×</button>
+    </header>
+    <form id="request-form">
+      <div class="quota-request-fields">
+        <label>Department<input name="department" readonly></label>
+        <label>Quota plan<select name="period" required></select></label>
+        <p id="quota-request-no-plans" class="empty quota-request-full" hidden>No active quota plans are available for your department. Ask your administrator to create one.</p>
+        <label class="quota-request-full">Additional pages required<input name="pages" type="number" min="1" max="2147483647" placeholder="e.g. 500" required></label>
+        <label class="quota-request-full">Reason for request<textarea name="reason" maxlength="1000" rows="4" placeholder="Explain why additional pages are needed" required></textarea></label>
+        <p class="notice quota-request-full" id="request-status" role="status"></p>
+      </div>
+      <div class="dialog-actions quota-request-actions"><button id="close-request" type="button">Cancel</button><button type="submit" class="primary">Send to Administrator</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "pilot:https": "node src/local-pilot.js",
+    "pilot:lan": "node src/local-pilot.js --lan",
+    "ad:users": "powershell.exe -NoLogo -NoProfile -File src/read-ad-users.ps1",
+    "ad:sync": "node src/ad-sync-service.js --once",
+    "ad:service": "node src/ad-sync-service.js",
+    "print:observe": "powershell.exe -NoLogo -NoProfile -File ../agent/Watch-PrintQueue.ps1",
+    "provision": "node src/provision.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test --test-isolation=none tests/*.test.js",
+    "postinstall": "prisma skills sync || exit 0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@electric-sql/pglite": "0.4.3"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.10.1",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1"
+  }
+}

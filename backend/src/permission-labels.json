@@ -1,0 +1,157 @@
+{
+  "managers.review": {
+    "description": "Review manager account and department-access requests",
+    "module": "Access",
+    "accessType": "manage"
+  },
+  "permissions.manage": {
+    "description": "Configure permissions for predefined roles",
+    "module": "Access",
+    "accessType": "manage"
+  },
+  "roles.assign": {
+    "description": "Assign roles and department access",
+    "module": "Access",
+    "accessType": "manage"
+  },
+  "roles.view": {
+    "description": "View predefined roles and their permissions",
+    "module": "Access",
+    "accessType": "view"
+  },
+  "users.create": {
+    "description": "Create new portal accounts",
+    "module": "Access",
+    "accessType": "manage"
+  },
+  "users.deactivate": {
+    "description": "Deactivate portal accounts",
+    "module": "Access",
+    "accessType": "manage"
+  },
+  "users.update": {
+    "description": "Update existing portal accounts",
+    "module": "Access",
+    "accessType": "manage"
+  },
+  "users.view": {
+    "description": "View portal accounts",
+    "module": "Access",
+    "accessType": "view"
+  },
+  "agents.manage": {
+    "description": "Configure, register and deactivate Print Agents",
+    "module": "Administration",
+    "accessType": "manage"
+  },
+  "audit.export": {
+    "description": "Export administrative audit records",
+    "module": "Administration",
+    "accessType": "view"
+  },
+  "audit.view": {
+    "description": "View administrative changes",
+    "module": "Administration",
+    "accessType": "view"
+  },
+  "departments.manage": {
+    "description": "Create and rename departments",
+    "module": "Administration",
+    "accessType": "manage"
+  },
+  "departments.view": {
+    "description": "View department information within the assigned scope",
+    "module": "Administration",
+    "accessType": "view"
+  },
+  "policies.manage": {
+    "description": "Configure print policies",
+    "module": "Administration",
+    "accessType": "manage"
+  },
+  "policies.view": {
+    "description": "View configured print policies",
+    "module": "Administration",
+    "accessType": "view"
+  },
+  "printers.manage": {
+    "description": "Configure printer queues",
+    "module": "Administration",
+    "accessType": "manage"
+  },
+  "system.settings.manage": {
+    "description": "Configure general PrintPilot settings",
+    "module": "Administration",
+    "accessType": "manage"
+  },
+  "agents.view": {
+    "description": "View agent connections and observed queue activity",
+    "module": "Printing",
+    "accessType": "view"
+  },
+  "printers.view": {
+    "description": "View printer activity and availability",
+    "module": "Printing",
+    "accessType": "view"
+  },
+  "printjobs.view_all": {
+    "description": "View company-wide print activity",
+    "module": "Printing",
+    "accessType": "view"
+  },
+  "printjobs.view_department": {
+    "description": "View print activity for assigned departments",
+    "module": "Printing",
+    "accessType": "view"
+  },
+  "printjobs.view_own": {
+    "description": "View personal print activity",
+    "module": "Printing",
+    "accessType": "view"
+  },
+  "quotas.approve": {
+    "description": "Approve or reject department quota increase requests",
+    "module": "Quotas",
+    "accessType": "manage"
+  },
+  "quotas.history.view": {
+    "description": "View previous department quota periods within the assigned scope",
+    "module": "Quotas",
+    "accessType": "view"
+  },
+  "quotas.manage": {
+    "description": "Set and adjust department quota allocations",
+    "module": "Quotas",
+    "accessType": "manage"
+  },
+  "quotas.request": {
+    "description": "Request additional quota for a managed department",
+    "module": "Quotas",
+    "accessType": "manage"
+  },
+  "quotas.view": {
+    "description": "View shared quota balances within the assigned scope",
+    "module": "Quotas",
+    "accessType": "view"
+  },
+  "reports.export": {
+    "description": "Export reports within the assigned scope",
+    "module": "Reporting",
+    "accessType": "view"
+  },
+  "reports.view_all": {
+    "description": "View company-wide print totals",
+    "module": "Reporting",
+    "accessType": "view"
+  },
+  "reports.view_department": {
+    "description": "View assigned department print totals",
+    "module": "Reporting",
+    "accessType": "view"
+  },
+  "reports.view_own": {
+    "description": "View personal print totals",
+    "module": "Reporting",
+    "accessType": "view"
+  }
+}

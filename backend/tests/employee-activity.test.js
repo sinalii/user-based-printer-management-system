@@ -1,0 +1,173 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { PGlite } = require("@electric-sql/pglite");
+const { adminAnalytics, registerAdminAnalytics } = require("../src/admin-analytics");
+const { registerDashboard } = require("../src/dashboard");
+
+test("employee activity groups by account, reorders on new jobs and pages exact history", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const handlers = {};
+  registerAdminAnalytics({
+    get(path, ...args) { handlers[path] = args.at(-1); },
+    post() {}, put() {},
+  }, db);
+  const read = (path, query = {}) => handlers[path]({ query }, { json: value => { result = value; } })
+    .then(() => result);
+  let result;
+  await db.exec(`
+    CREATE TABLE "User"(id int, "displayName" text, "printUsername" text, "workEmail" text, "departmentId" int);
+    INSERT INTO "User" VALUES (1,'Alex','alex',NULL,1), (2,'Alex','alex2',NULL,1);
+    CREATE TABLE "EmployeePrintRoster"(username text,email text,"departmentId" int);
+    CREATE TABLE "Department"(id int,name text);
+    CREATE VIEW "SiteDepartment" AS SELECT * FROM "Department";
+    CREATE VIEW "DepartmentLookup" AS SELECT * FROM "Department";
+    CREATE TABLE "PrinterQueue"(id text,name text,"departmentId" int);
+    INSERT INTO "PrinterQueue" VALUES ('q','Office',1);
+    CREATE TABLE "PrintJob"("queueId" text,"jobId" text,owner text,pages int,"printedPages" int,
+      "userId" int,"sourceComputerName" text,"documentName" text,"departmentId" int,
+      "departmentFallback" text,decision text,reason text,"createdAt" timestamptz,"submittedAt" timestamptz);
+    INSERT INTO "PrintJob" ("queueId","jobId",owner,pages,"printedPages","userId",decision,"createdAt")
+      SELECT 'q',n::text,'alex',2,2,1,'allow',now()-n*interval '1 minute' FROM generate_series(1,101) n;
+    INSERT INTO "PrintJob" ("queueId","jobId",owner,pages,"submittedAt")
+      VALUES ('q','other','alex2',7,now()-interval '10 seconds');
+  `);
+  // A single confirmed observation and a partial print must count exactly once.
+  await db.exec(`
+    INSERT INTO "PrintJob" ("queueId","jobId",owner,pages,"submittedAt")
+      VALUES ('q','pending','alex2',22,now());
+    UPDATE "PrintJob" SET pages=12, "printedPages"=3 WHERE "jobId"='1';
+    UPDATE "PrintJob" SET "createdAt"=now() WHERE decision='allow';
+    UPDATE "PrintJob" SET "printedPages"=4, "submittedAt"=now() WHERE "jobId"='other';
+  `);
+  const analytics = await adminAnalytics(db, { permissions: ["printjobs.view_all"] });
+  assert.equal(Number(analytics.today.printed), 207);
+  assert.equal(Number(analytics.activity.at(-1).pages), 207);
+  assert.equal(Number(analytics.departmentUsage[0].pagesToday), 207);
+  await db.exec(`
+    DELETE FROM "PrintJob" WHERE "jobId"='pending';
+    UPDATE "PrintJob" SET pages=2, "printedPages"=2, "createdAt"=now()-"jobId"::int*interval '1 minute' WHERE decision='allow';
+    UPDATE "PrintJob" SET "printedPages"=NULL WHERE "jobId"='other';
+  `);
+  const users = await read("/employee-activity");
+  assert.deepEqual(users.map(u => u.owner), ["alex2", "alex"]);
+  assert.equal(Number(users[0].unconfirmed), 7);
+  assert.equal(Number(users[1].printed), 202);
+  const employee = users[1].employee;
+  assert.equal((await read("/jobs", { employee })).hasNext, true);
+  const last = await read("/jobs", { employee, offset: "100" });
+  assert.deepEqual(last.jobs.map(j => j.owner), ["alex"]);
+  assert.equal(last.hasNext, false);
+  await db.exec(`INSERT INTO "PrintJob" ("queueId","jobId",owner,pages,"submittedAt")
+    VALUES ('q','new','ALEX',3,now())`);
+  const updated = await read("/employee-activity");
+  assert.equal(updated.length, 2);
+  assert.equal(updated[0].employee, employee);
+  assert.equal(Number(updated[0].jobs), 102);
+  await db.exec(`
+    UPDATE "PrintJob" SET "departmentId"=1, "createdAt"=now() WHERE decision='allow';
+    UPDATE "PrintJob" SET "createdAt"=now()-interval '1 day' WHERE "jobId"='1';
+    UPDATE "PrintJob" SET "departmentId"=2 WHERE "jobId"='2';
+  `);
+  const daily = await read("/jobs", { group: "employee", period: "today", departmentId: "1" });
+  assert.equal(daily.jobs.length, 1);
+  assert.equal(daily.jobs[0].entries.length, 99);
+  assert.equal(daily.hasNext, false);
+  await db.exec(`UPDATE "PrintJob" SET "createdAt"="createdAt"-interval '2 days'`);
+  const latest = await read("/jobs", { group: "employee", departmentId: "1" });
+  assert.equal(latest.jobs.length, 1);
+  assert.equal(latest.jobs[0].entries.length, 99);
+  const today = await read("/jobs", { group: "employee", period: "today", departmentId: "1" });
+  assert.equal(today.jobs.length, 0);
+
+  await db.exec('UPDATE "PrintJob" SET "departmentId" = 1 WHERE decision = \'allow\'');
+  const dashboardHandlers = {};
+  const app = {
+    use() {},
+    get(path, handler) { dashboardHandlers[path] = handler; },
+    post() {}, put() {}, patch() {}, delete() {},
+  };
+  registerDashboard(app, db);
+  const contributionJobs = dashboardHandlers["/api/dashboard/contributions/jobs"];
+  const manager = { role: "manager", id: 99, departmentId: 1, permissions: ["reports.view_department"] };
+  const readContributionJobs = async (query, user = manager) => {
+    let response;
+    let status;
+    await contributionJobs({ query }, {
+      locals: { dashboardUser: user },
+      json(value) { response = value; },
+      sendStatus(code) { status = code; },
+    });
+    return status ?? response;
+  };
+  const contribution = { employeeKey: "user:1", departmentId: "1", department: "", offset: "0" };
+  const firstContributionPage = await readContributionJobs(contribution);
+  assert.equal(firstContributionPage.jobs.length, 50);
+  assert.equal(firstContributionPage.hasNext, true);
+  assert.ok(firstContributionPage.jobs.every(job => job.userId === 1));
+  const lastContributionPage = await readContributionJobs({ ...contribution, offset: "100" });
+  assert.equal(lastContributionPage.jobs.length, 1);
+  assert.equal(lastContributionPage.hasNext, false);
+  assert.equal(await readContributionJobs(contribution, { ...manager, permissions: [] }), 403);
+
+  await db.exec(`
+    CREATE TABLE "QuotaRequest"(status text);
+    INSERT INTO "QuotaRequest" VALUES ('pending'), ('approved');
+    INSERT INTO "PrintJob" ("queueId","jobId",owner,decision,reason,"createdAt") VALUES
+      ('q','limit','alex','block','quota_exceeded',now()),
+      ('q','missing','alex','block','quota_not_configured',now()),
+      ('q','other-block','alex','block','policy',now()),
+      ('q','yesterday','alex','block','quota_exceeded',now()-interval '1 day');
+  `);
+  const insights = await adminAnalytics(db, { permissions: ["printjobs.view_all", "quotas.approve"] });
+  assert.equal(insights.today.blocked, 3);
+  assert.equal(insights.today.quotaExceptions, 2);
+  assert.equal(insights.approvals.find(row => row.status === "pending").count, 1);
+});
+
+test("active queue follows live, stale, completed and departed jobs", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  let handler;
+  registerAdminAnalytics({
+    get(path, ...args) { if (path === "/active-queue") handler = args.at(-1); },
+    post() {}, put() {},
+  }, db);
+  await db.exec(`
+    CREATE TABLE "PrinterQueue"(id text, name text);
+    CREATE TABLE "WindowsAgent"(id text, "queueId" text, "queueHealthy" boolean, "lastSeen" timestamptz);
+    CREATE TABLE "PrintJob"("agentId" text, "queueId" text, "jobId" text, "windowsJobId" int,
+      "submittedAt" timestamptz, owner text, "sourceComputerName" text, "documentName" text,
+      pages int, status text, present boolean, "printedPages" int);
+    INSERT INTO "PrinterQueue" VALUES ('q','Office');
+    INSERT INTO "WindowsAgent" VALUES ('a','q',true,now());
+    INSERT INTO "PrintJob" VALUES ('a','q','one',1,now(),'user','PC','Doc',3,'Spooling',true,NULL);
+  `);
+  async function states() {
+    let result;
+    await handler({}, { locals: { dashboardUser: { role: "admin" } }, json(rows) { result = rows; } });
+    return result.map(row => row.state);
+  }
+  assert.deepEqual(await states(), ["waiting"]);
+  await db.exec(`UPDATE "PrintJob" SET status='Printing'`);
+  assert.deepEqual(await states(), ["printing"]);
+  await db.exec(`UPDATE "WindowsAgent" SET "lastSeen"=now()-interval '2 minutes'`);
+  assert.deepEqual(await states(), ["unverified"]);
+  await db.exec(`UPDATE "PrintJob" SET present=false`);
+  assert.deepEqual(await states(), []);
+  await db.exec(`UPDATE "PrintJob" SET present=true, "printedPages"=3`);
+  assert.deepEqual(await states(), []);
+});
+
+test("active queue prioritizes terminal and attention flags over printing", () => {
+  const { activeQueueStatus } = require("../src/admin-analytics");
+  for (const status of ["Printed, Retained", "Complete", "Deleted", "Retained", "Cancelled", "Deleting, Printing"]) {
+    assert.equal(activeQueueStatus(status), null);
+  }
+  assert.equal(activeQueueStatus("Printing, Retained"), "printing");
+  assert.equal(activeQueueStatus("Spooling"), "waiting");
+  assert.equal(activeQueueStatus("Normal"), "waiting");
+  assert.equal(activeQueueStatus("Paused, Printing"), "paused");
+  assert.equal(activeQueueStatus("PaperOut, Printing"), "error");
+  assert.equal(activeQueueStatus("Blocked"), "stuck");
+});

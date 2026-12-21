@@ -1,0 +1,14 @@
+{
+  "OU=CAD intune enrolled,OU=Avissawella,DC=guston,DC=lk": "CAD",
+  "OU=CAD D,OU=Avissawella,DC=guston,DC=lk": "CAD",
+  "OU=MERCH D,OU=Avissawella,DC=guston,DC=lk": "MER",
+  "OU=HRD,OU=Avissawella,DC=guston,DC=lk": "HRD",
+  "OU=HR D,OU=Avissawella,DC=guston,DC=lk": "HR",
+  "OU=IT D,OU=Avissawella,DC=guston,DC=lk": "IT",
+  "OU=IT Entra enrolled,OU=Avissawella,DC=guston,DC=lk": "IT",
+  "OU=IED intune enrolled,OU=Avissawella,DC=guston,DC=lk": "IE",
+  "OU=IE D,OU=Avissawella,DC=guston,DC=lk": "IE",
+  "OU=QA D,OU=Avissawella,DC=guston,DC=lk": "QA",
+  "OU=QA Intune enrolled,OU=Avissawella,DC=guston,DC=lk": "QA",
+  "OU=PLAN D,OU=Avissawella,DC=guston,DC=lk": "Planning"
+}

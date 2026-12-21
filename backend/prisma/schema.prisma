@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Organization and access
+
+model Site {
+  id Int @id @default(autoincrement())
+  name String @unique
+  departments Department[]
+}
+
+model Department {
+  siteId Int @default(1)
+  site Site @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  id    Int    @id @default(autoincrement())
+  name  String // Unique per site on lower(btrim(name)) via SQL migration
+  users User[] @relation("AssignedDepartment")
+  managerApplications User[] @relation("RequestedDepartment")
+  quotaPeriods DepartmentQuota[]
+  printJobs PrintJob[]
+  printerQueues PrinterQueue[]
+}
+
+model User {
+  id           Int    @id @default(autoincrement())
+  passwordHash String
+
+  departmentId Int?
+  department   Department? @relation("AssignedDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  accountEnabled Boolean @default(true)
+  roleId       Int?
+  role         Role? @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  workEmail    String? @unique
+  printUsername String @unique
+  displayName String?
+  employeeId String? @unique
+  mustChangePassword Boolean @default(false)
+  isSignupPending Boolean @default(false)
+  createdAt DateTime? @default(now()) @db.Timestamptz
+  printJobs PrintJob[]
+  requestedDepartmentId Int?
+  requestedDepartment Department? @relation("RequestedDepartment", fields: [requestedDepartmentId], references: [id], onDelete: Restrict)
+  accessRequestedAt DateTime? @db.Timestamptz
+  sessions DashboardSession[]
+  notifications DashboardNotification[]
+  quotaRequests QuotaRequest[]
+
+  @@index([roleId])
+}
+
+model DashboardNotification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope     String
+  activeKey String?
+  payload   Json
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  lastSeen  DateTime  @default(now()) @db.Timestamptz
+  readAt    DateTime? @db.Timestamptz
+
+  @@unique([userId, scope, activeKey])
+  @@index([lastSeen])
+}
+
+model DashboardSession {
+  tokenHash String @id
+  userId    Int
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @db.Timestamptz
+
+  @@index([expiresAt])
+}
+
+model EmployeeOnboardingCode {
+  employee Employee @relation(fields: [email], references: [email], onDelete: Cascade, onUpdate: Restrict)
+  email     String   @id
+  codeHash  String
+  expiresAt DateTime @db.Timestamptz
+  attempts  Int      @default(0)
+}
+
+model Role {
+  id          Int @id @default(autoincrement())
+  name        String
+  users       User[]
+}
+
+model Permission {
+  id         Int     @id @default(autoincrement())
+  permission String  @unique
+  admin      Boolean @default(false)
+  manager    Boolean @default(false)
+  employee   Boolean @default(false)
+  executive  Boolean @default(false)
+}
+
+// Active Directory and workstation assignments
+
+model Employee {
+  username     String @unique
+  email        String @id
+  assignments  EmployeePcAssignment[]
+  onboarding   EmployeeOnboardingCode?
+}
+
+model EmployeePcAssignment {
+  computerName String @id
+  department   String?
+  email        String
+  employee Employee @relation(fields: [email], references: [email], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([email])
+}
+
+model DirectorySyncRun {
+  id                   Int       @id @default(autoincrement())
+  startedAt            DateTime  @default(now()) @db.Timestamptz
+  finishedAt           DateTime? @db.Timestamptz
+  status               String    @default("running")
+  newEmployees         Int?
+  updatedEmployees     Int?
+  deactivatedEmployees Int?
+  computerCount        Int?
+  error                String?
+}
+
+// Printers and Windows spooler
+
+model PrinterQueue {
+  windowsQueue String?
+  configVersion Int @default(1)
+  id       String     @id
+  name     String
+  departmentId Int?
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  printJobs PrintJob[]
+  agents WindowsAgent[]
+}
+
+model WindowsAgent {
+  id            String     @id
+  computerName  String
+  queueId       String
+  queue         PrinterQueue @relation(fields: [queueId], references: [id])
+  tokenHash     String
+  lastSeen      DateTime?  @db.Timestamptz
+  queueHealthy  Boolean?
+  appliedConfigVersion Int?
+  jobs          PrintJob[]
+}
+
+// Print decisions and quotas
+
+model PrintPolicy {
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  maxPages Int
+  decision String
+  enabled  Boolean @default(true)
+}
+
+model PrintJob {
+  sourceComputerName String?
+  quotaIds Int[] @default([])
+  printedPages Int?
+  agentId String?
+  agent WindowsAgent? @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  windowsJobId BigInt?
+  submittedAt DateTime? @db.Timestamptz
+  observedAt DateTime? @db.Timestamptz
+  status String?
+  present Boolean?
+  @@unique([agentId, windowsJobId, submittedAt])
+  @@index([submittedAt])
+  queueId       String
+  jobId         String
+  owner         String
+  pages         Int?
+
+  userId Int?
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  documentName String?
+  departmentId  Int?
+  departmentFallback String?
+  decision      String?
+  reason        String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  queue         PrinterQueue @relation(fields: [queueId], references: [id])
+  department    Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@id([queueId, jobId])
+  @@index([departmentId, createdAt])
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+enum QuotaPeriodType {
+  monthly
+  weekly
+  daily
+}
+
+model DepartmentQuota {
+  used BigInt @default(0)
+  reserved BigInt @default(0)
+  id Int @id @default(autoincrement())
+  recurringAllowance Int?
+  departmentId Int
+  periodType   QuotaPeriodType
+  allocationChangedAt DateTime? @db.Timestamptz
+  allocated    Int
+  startDate    DateTime @db.Date
+  endDate      DateTime @db.Date
+  department   Department @relation(fields: [departmentId], references: [id])
+  requests     QuotaRequest[]
+}
+
+
+model QuotaRequest {
+  id           Int @id @default(autoincrement())
+  quotaId      Int
+  quota        DepartmentQuota @relation(fields: [quotaId], references: [id], onDelete: Cascade)
+  requesterId  Int
+  requester    User @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  pages        Int
+  reason       String
+  status       String @default("pending")
+  decidedAt    DateTime? @db.Timestamptz
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@index([quotaId, createdAt])
+}
+
+// Administration
+
+model AdminAudit {
+  id        Int      @id @default(autoincrement())
+  action    String
+  subject   String
+  createdAt DateTime @default(now()) @db.Timestamptz
+}
+
+model SystemSetting {
+  id Int @id
+  directorySyncEnabled Boolean @default(true)
+  directorySyncIntervalMinutes Int?
+  notificationsEnabled Boolean @default(true)
+  operationalNote String?
+}
+

@@ -1,0 +1,434 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function read(name) {
+  return fs.readFileSync(path.join(__dirname, "../../frontend", name), "utf8");
+}
+
+function portal(globals = {}, start = false) {
+  const context = vm.createContext({ URLSearchParams, ...globals });
+  for (const [, file] of read("index.html").matchAll(/<script src="([^"]+)"/g)) {
+    const script = new vm.Script(read(file), { filename: file });
+    if (start || file !== "dashboard.js") script.runInContext(context);
+  }
+  return context;
+}
+
+test("role saves preview the change and submit the original grants for conflict detection", async () => {
+  let accept = false, preview, body;
+  const role = { name: "Manager", id: 2, accountCount: 2, permissions: ["users.view"] };
+  const app = portal({
+    window: { confirm(message) { preview = message; return accept; } },
+    accessData: {
+      roleOptions: { 2: ["users.view"] },
+      permissions: [{ code: "users.view", description: "View users" }],
+    },
+  });
+  app.element = () => ({
+    children: [], append(child) { this.children.push(child); },
+    setAttribute() {}, addEventListener(event, fn) { this[event] = fn; },
+  });
+  app.run = fn => fn();
+  app.adminPath = path => path;
+  app.request = async (_, options) => { body = options.body; };
+  app.text = () => {};
+  const column = app.createRoleColumn(role, true);
+  column.draft.clear();
+  column.updateSaveState();
+  const save = column.header.children[1];
+  await save.click();
+  assert.match(preview, /2 assigned accounts/);
+  assert.match(preview, /Revoke View users/);
+  assert.equal(body, undefined);
+  accept = true;
+  await save.click();
+  assert.deepEqual([...body.previousPermissions], ["users.view"]);
+  assert.equal(body.permissions.length, 0);
+  assert.equal(save.disabled, true);
+});
+
+test("analytics retains inventory order and includes departments without jobs", () => {
+  const data = {
+    printers: [{ id: "a", pages: "3", printedLast30: "18" }, { id: "b", pages: "10" }],
+    departments: [{ name: "Sales" }, { name: "IT" }],
+    analytics: {
+      printerStates: [{ id: "b", healthy: true }],
+      departmentUsage: [{ department: "IT", pages: "13" }],
+      approvals: [{ status: "pending", count: 2 }], decisions: [],
+    },
+  };
+  const summary = portal().buildAdminAnalytics(data, 1);
+  assert.equal(summary.pending, 3);
+  assert.equal(summary.printedPages, 13);
+  assert.equal(summary.printers[0].id, "a");
+  assert.equal(summary.printers[1].healthy, true);
+  assert.equal(summary.printerUsage[0][2], "a");
+  assert.equal(summary.printerUsage[0][1], "18");
+  assert.deepEqual([...summary.departmentTotals[0]], ["IT", "13"]);
+  assert.deepEqual([...summary.departmentTotals[1]], ["Sales", "0"]);
+});
+
+test("manager printers show availability and last use in Sri Lanka time", () => {
+  const app = portal();
+  let headers, rows;
+  app.text = () => {};
+  app.badge = (_, label) => label;
+  app.table = (_, columns, data) => { headers = columns; rows = data; };
+  app.renderDepartmentPrinters([
+    { name: "Office", healthy: true, lastActivity: "2026-12-16T09:06:15Z" },
+    { name: "Spare", monitored: false, lastActivity: null },
+  ], "manager");
+  assert.deepEqual([...headers], ["Printer", "Status", "Last used (SLT)"]);
+  assert.equal(rows[0][1], "Available");
+  assert.match(rows[0][2], /(?:14|2):36/);
+  assert.equal(rows[1][2], "No recorded use");
+});
+
+test("manager metrics use only the managed department's recorded usage", () => {
+  const app = portal({ dashboard: { managedDepartmentId: 2, permissions: [] } });
+  let cards;
+  app.text = () => {};
+  app.metrics = (_, rows) => { cards = Object.fromEntries(rows); };
+  app.renderManagerMetrics("IT", [
+    { departmentId: 1, period: "2026-12", allocated: 100, used: 99 },
+    { departmentId: 2, period: "2026-12", allocated: 500, used: 20, reserved: 12 },
+  ], "2026-12-16", []);
+  assert.equal(cards["Quota Used"], "20");
+  assert.equal(cards["Remaining Quota"], "468");
+});
+
+test("monthly quota card separates printed and reserved pages across departments", () => {
+  const totals = portal().quotaTotals([
+    { allocated: 500, used: 20, reserved: 12 },
+    { allocated: 250, used: 35 },
+  ]);
+  assert.equal(totals.used, 55);
+  assert.equal(totals.reserved, 12);
+  assert.equal(totals.allocated - totals.used - totals.reserved, 683);
+});
+
+test("quota periods handle Sunday, leap years and inclusive end dates", () => {
+  const app = portal();
+  assert.equal(app.currentQuotaPeriod("weekly", "2026-01-04"), "2025-12-29-W");
+  assert.equal(app.quotaPeriodDates("2024-02")[1], "2024-02-29");
+  const quota = { startDate: "2024-02-01", endDate: "2024-02-29", used: 11, allocated: 10 };
+  assert.equal(app.quotaStatus(quota, "2024-02-29")[0], "Exceeded");
+  assert.equal(app.quotaStatus(quota, "2024-03-01")[0], "Past");
+});
+
+test("job pagination ignores stale responses and revoked access", async () => {
+  const nodes = {};
+  const requests = [];
+  const pages = [];
+  let scheduled;
+  const dashboard = { role: "admin", permissions: ["printjobs.view_all"] };
+  const app = portal({
+    document: {
+      getElementById: id => nodes[id] ??= { value: "", addEventListener(event, handler) { this[event] = handler; } },
+    },
+    dashboard,
+    setTimeout: callback => { scheduled = callback; }, clearTimeout() {},
+  });
+  app.request = url => new Promise(resolve => requests.push({ url, resolve }));
+  app.table = () => {};
+  app.text = (_, page) => pages.push(page);
+  const jobs = app.createAdminJobs();
+  jobs.render();
+  const first = scheduled();
+  nodes["job-next"].click();
+  const second = scheduled();
+  assert.match(requests[1].url, /offset=50$/);
+  requests[1].resolve({ jobs: [], hasNext: false });
+  await second;
+  requests[0].resolve({ jobs: [], hasNext: true });
+  await first;
+  assert.equal(nodes["job-next"].disabled, true);
+  jobs.reset();
+  const third = scheduled();
+  assert.match(requests[2].url, /offset=0$/);
+  dashboard.permissions = [];
+  requests[2].resolve({ jobs: [] });
+  await third;
+  assert.deepEqual(pages, ["Page 2"]);
+});
+
+test("portal starts with the declared HTML controls and routes password changes", async () => {
+  const control = () => ({ value: "", addEventListener() {}, reset() {}, replaceChildren() {} });
+  const nodes = new Map(Array.from(read("index.html").matchAll(/ id="([^"]+)"/g), match => [match[1], control()]));
+  Object.assign(nodes.get("notifications-button"), { dataset: {}, setAttribute() {} });
+  nodes.get("department-form").elements = { siteId: control() };
+  nodes.get("printer-form").elements = { siteId: control(), departmentId: control() };
+  nodes.get("quota-form").elements = {
+    departmentId: control(), periodType: { ...control(), value: "monthly" },
+    startDate: { ...control(), addEventListener(type, handler) { this[type] = handler; } },
+    endDate: control(), allocated: control(), autoRenew: control(),
+  };
+  const app = portal({
+    document: { getElementById: id => nodes.get(id) },
+    window: { addEventListener() {} }, location: { hash: "#login" }, history: { replaceState() {} },
+    clearTimeout,
+    fetch: async () => ({ ok: false, status: 403, json: async () => ({ code: "PASSWORD_CHANGE_REQUIRED" }) }),
+  }, true);
+  const fields = nodes.get("quota-form").elements;
+  fields.startDate.value = "2028-02-14";
+  fields.startDate.change();
+  assert.equal(fields.endDate.value, "2028-02-29");
+  assert.equal(fields.endDate.readOnly, true);
+  fields.periodType.value = "weekly";
+  fields.startDate.change();
+  assert.equal(fields.endDate.value, "2028-02-20");
+  assert.equal(fields.endDate.readOnly, true);
+  fields.autoRenew.checked = false;
+  fields.startDate.change();
+  assert.equal(fields.endDate.readOnly, false);
+  assert.equal(nodes.get("login").hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes.get("change-password").hidden, false);
+  assert.equal(nodes.get("login").hidden, true);
+  app.showAccess();
+  assert.equal(nodes.get("login").hidden, false);
+});
+
+test("print contribution opens that employee's monthly job history", async () => {
+  const control = () => ({
+    open: false, listeners: {},
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    replaceChildren() {},
+    showModal() { this.open = true; },
+  });
+  const nodes = new Map(["employee-log", "employee-log-prev", "employee-log-next", "employee-log-jobs",
+    "employee-log-title", "employee-log-summary", "employee-log-page"].map(id => [id, control()]));
+  const app = portal({ document: { getElementById: id => nodes.get(id) } });
+  let requested;
+  app.request = async url => {
+    requested = url;
+    return { jobs: [], hasNext: false };
+  };
+  app.table = () => {};
+  app.text = () => {};
+  const activity = app.createEmployeeActivity();
+  activity.showContribution({
+    employeeKey: "user:42", employee: "Alex", owner: "alex", departmentId: 3,
+    department: "IT", jobs: 2, printedPages: "8",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(nodes.get("employee-log").open, true);
+  const query = new URL(requested, "http://localhost").searchParams;
+  assert.equal(query.get("employeeKey"), "user:42");
+  assert.equal(query.get("departmentId"), "3");
+  assert.equal(query.get("department"), "IT");
+  assert.equal(query.get("offset"), "0");
+});
+
+test("opening notifications clears seen counts but keeps newly arrived notifications unread", async () => {
+  const control = () => ({
+    dataset: {}, children: [], listeners: {},
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    setAttribute() {},
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    showModal() { this.open = true; },
+  });
+  const ids = ["notifications-button", "notifications-read-all", "notifications",
+    "notification-data", "notification-status", "notification-heading"];
+  const nodes = new Map(ids.map(id => [id, control()]));
+  const seen = { read: false, newAvailable: false, patches: [] };
+  const app = portal({
+    document: {
+      getElementById: id => nodes.get(id),
+      createElement: () => control(),
+    },
+    dashboard: { role: "manager" },
+    setTimeout: () => 1,
+    clearTimeout() {},
+  });
+  app.request = async (url, options = {}) => {
+    if (options.method === "PATCH") {
+      seen.patches.push(options.body.ids);
+      seen.read = true;
+      return;
+    }
+    return {
+      enabled: true,
+      items: [
+        { notificationId: 1, title: "Existing", detail: "Existing alert", read: seen.read, active: true },
+        ...(seen.newAvailable
+          ? [{ notificationId: 2, title: "New", detail: "New alert", read: false, active: true }]
+          : []),
+      ],
+    };
+  };
+  const notifications = app.createNotifications();
+  await notifications.refresh();
+  const button = nodes.get("notifications-button");
+  const dialog = nodes.get("notifications");
+  assert.equal(button.dataset.count, "1");
+
+  button.listeners.click();
+  assert.equal(button.dataset.count, undefined);
+  dialog.open = false;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen.patches, [[1]]);
+
+  seen.newAvailable = true;
+  button.listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button.dataset.count, "1");
+});
+
+test("account status preserves the priority of disabled and pending states", () => {
+  const app = portal();
+  const account = { accountEnabled: true, isSignupPending: true, needsEmployeeVerification: true };
+  assert.equal(app.portalAccountStatus(account), "Pending approval");
+  assert.equal(app.portalAccountStatus({ ...account, accountEnabled: false }), "Disabled");
+});
+
+test("workspace pages follow role, department assignment and grants", () => {
+  const user = { role: "employee", permissions: ["printjobs.view_own", "quotas.request"] };
+  const app = portal({ dashboard: user });
+  const pages = () => app.workspacePages(app.workspaceContext(user)).pages;
+  assert.deepEqual(Object.keys(pages()), ["overview"]);
+  user.managedDepartmentId = 1;
+  assert.ok(pages().requests);
+  user.role = "manager";
+  user.permissions.push("printjobs.view_department");
+  assert.ok(pages().activity);
+  assert.ok(pages()["my-usage"]);
+  assert.equal(pages().users, undefined);
+  user.permissions.push("users.view");
+  assert.ok(pages().users);
+});
+
+test("department history requests only the selection and ignores late responses", async () => {
+  const nodes = {};
+  const dashboard = { role: "admin", permissions: ["printjobs.view_all"] };
+  const app = portal({ dashboard, document: {
+    getElementById: id => nodes[id] ??= { value: "", addEventListener() {} },
+  } });
+  const pending = [];
+  const tables = [];
+  app.request = url => new Promise(resolve => pending.push({ url, resolve }));
+  app.table = id => tables.push(id);
+  app.text = () => {};
+  const jobs = app.createAdminJobs();
+  nodes["history-department"].value = "2";
+  const first = jobs.renderDepartment();
+  nodes["history-department"].value = "3";
+  const second = jobs.renderDepartment();
+  assert.match(pending[0].url, /departmentId=2&offset=0$/);
+  assert.match(pending[1].url, /departmentId=3&offset=0$/);
+  pending[1].resolve({ jobs: [], hasNext: false });
+  await second;
+  pending[0].resolve({ jobs: [], hasNext: true });
+  await first;
+  assert.deepEqual(tables, ["department-jobs"]);
+  assert.equal(nodes["department-next"].disabled, true);
+  dashboard.permissions = [];
+  await jobs.renderDepartment();
+  assert.equal(nodes["department-history"].hidden, true);
+  assert.equal(pending.length, 2);
+});
+
+test("admin audit viewing and report downloads have separate routes", () => {
+  const dashboard = { role: "admin", permissions: ["audit.view"] };
+  const app = portal({ dashboard });
+  const pages = () => app.workspacePages(app.workspaceContext(dashboard)).pages;
+  assert.ok(pages().audit);
+  assert.equal(pages().reports, undefined);
+  dashboard.permissions = ["audit.export"];
+  assert.equal(pages().audit, undefined);
+  assert.equal(pages().reports[0], "Reports");
+  dashboard.permissions = ["reports.export", "reports.view_department"];
+  assert.ok(pages().reports);
+  dashboard.role = "executive";
+  dashboard.permissions = ["audit.view"];
+  assert.equal(pages().audit, undefined);
+  assert.equal(pages().reports[0], "Reports & Audit");
+});
+
+test("admin insights show actionable counts, valid destinations and empty states", () => {
+  const dashboard = { role: "admin", permissions: ["printjobs.view_all", "quotas.manage",
+    "quotas.approve", "managers.review", "agents.view"] };
+  const today = { blocked: 2, quotaExceptions: 1 };
+  const analytics = { today, printerStates: [], departmentUsage: [], decisions: [],
+    approvals: [{ status: "pending", count: 3 }] };
+  const adminData = { analytics, printers: [{ agents: 1, healthy: false, pages: 0 }], departments: [] };
+  let items;
+  const app = portal({ dashboard, adminData, document: {
+    getElementById(id) {
+      assert.equal(id, "operational-insights");
+      return { replaceChildren(...children) { items = children; } };
+    },
+    createElement() { return { append(...children) { this.children = children; } }; },
+  } });
+  for (const name of ["renderOverviewHeader", "renderQueueHealth", "renderQuotaUtilization",
+    "renderPrintVolume", "renderTodayMetrics", "renderRecentAudit", "renderDailyUsage"]) app[name] = () => {};
+  const summary = app.buildAdminAnalytics(adminData, 1);
+  app.renderAdminOverview(summary.printers, summary.pending);
+  const pages = app.workspacePages(app.workspaceContext(dashboard)).pages;
+  assert.deepEqual(items.map(item => item.children[0].textContent), [
+    "Blocked jobs today · 2", "Quota exceptions today · 1", "Pending approvals · 4", "Queues needing attention · 1",
+  ]);
+  const links = items.map(item => item.children[1].href);
+  assert.deepEqual(links, ["#activity", "#quota", "#requests", "#analytics"]);
+  for (const link of links) assert.ok(pages[link.slice(1)]);
+  today.blocked = today.quotaExceptions = 0;
+  app.renderAdminOverview([{ agents: 1, healthy: true }], 0);
+  assert.equal(items[0].textContent, "No current operational alerts.");
+  app.renderAdminOverview([], 0);
+  assert.equal(items[0].textContent, "Register a printer to begin monitoring.");
+});
+
+test("active queue refreshes visible jobs and stops on navigation", async () => {
+  const calls = [], renders = [];
+  let next;
+  const app = portal({
+    document: { hidden: false, getElementById: () => ({ replaceChildren() {} }) },
+    setTimeout(fn, delay) { assert.equal(delay, 1000); next = fn; },
+    clearTimeout() { next = null; },
+  });
+  app.text = () => {};
+  app.badge = state => ({ state });
+  app.table = (_, headings, rows) => renders.push(rows.map(row => row.at(-1).state));
+  app.request = async path => {
+    calls.push(path);
+    return calls.length === 1 ? [{ state: "printing", live: true }] : [];
+  };
+  app.monitorActiveQueue(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls[0], "/api/dashboard/admin/active-queue");
+  assert.equal(renders[0][0], "printing");
+  app.document.hidden = true;
+  await next();
+  assert.equal(calls.length, 1);
+  app.document.hidden = false;
+  await next();
+  assert.equal(renders[1].length, 0);
+  app.monitorActiveQueue(false);
+  assert.equal(next, null);
+});
+
+test("admin utilization separates overlapping limits and unconfirmed pages", () => {
+  const plan = { startDate: "2026-12-01", endDate: "2026-12-31", periodType: "monthly",
+    used: 8, reserved: 3, allocated: 600, observedPages: 21 };
+  const groups = portal().activeQuotaGroups([plan, { ...plan, periodType: "daily", allocated: 20 },
+    { ...plan, endDate: "2026-12-17" }, { ...plan, startDate: "2026-12-19" }], "2026-12-18");
+  assert.deepEqual(Array.from(groups, g => g.type), ["monthly", "daily"]);
+  assert.deepEqual({ ...groups[0].totals }, { used: 8, reserved: 3, allocated: 600, observedPages: 21 });
+  assert.equal(groups[1].totals.allocated, 20);
+});
+
+test("manager daily activity groups accounts across the whole SLT day only", () => {
+  const job = { employeeKey: "user:1", employeeName: "Alex", createdAt: "2026-12-17T18:30:00Z" };
+  const groups = portal().dailyEmployeeGroups([
+    { ...job, createdAt: "2026-12-18T18:30:00Z" },
+    { ...job, employeeKey: "user:2", createdAt: "2026-12-18T18:29:59Z" },
+    ...Array(101).fill(job),
+    { ...job, createdAt: "2026-12-17T18:29:59Z" },
+  ], "2026-12-18");
+  assert.deepEqual(Array.from(groups, group => group.entries.length), [1, 101]);
+});

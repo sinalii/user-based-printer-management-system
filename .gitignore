@@ -1,0 +1,39 @@
+# Local configuration and private keys
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.pfx
+*.p12
+
+# Dependencies and caches
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Build and test output
+/PrintPilot-Trial/PrintAgent.exe
+*.pdb
+coverage/
+.nyc_output/
+
+# Runtime logs
+logs/
+*.log
+
+# Local editor and desktop files
+.vs/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+~$*
+
+# Local team reports
+/Team Summary by Status.xlsx
+/Team Task Overview.xlsx
+/Team Task Summary - 16 Dec 2026.xlsx
+/Updated Team Summary.xlsx
