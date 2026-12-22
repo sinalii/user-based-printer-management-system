@@ -3,7 +3,6 @@ const { printerHealth } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
 const { printHistory } = require("./print-history");
 const { budgetQuotaSql } = require("./budget-quota");
-const { createHash, randomBytes, randomUUID } = require("node:crypto");
 const express = require("express");
 const { registerUserAdmin, requirePermission } = require("./user-admin");
 const { sendReport } = require("./reports");
@@ -20,6 +19,7 @@ function registerAdmin(app, pool) {
   app.use("/api/dashboard/admin", router);
   registerUserAdmin(router, pool);
   registerAdminAnalytics(router, pool);
+  require("./discovery").registerReviews(router, pool, requirePermission);
 
   router.get("/", async (req, res) => {
     const user = res.locals.dashboardUser;
@@ -72,6 +72,9 @@ function registerAdmin(app, pool) {
     ]);
     res.json({
       totals: totals.rows[0] ?? { jobs: 0, blocked: 0, held: 0, pages: 0 }, printers: printers.rows, computers: computers.rows, managers: managers.rows,
+      lanInstaller: Boolean(process.env.AGENT_LAN_IP),
+      discoveries: managePrinters && may("agents.manage") && user.role === "admin"
+        ? await require("./discovery").inventory(pool) : [],
       policies: policies.rows, audit: audit.rows, sites: sites.rows, departments: departments.rows, analytics,
       settings: {
         secureCookies: Boolean(req.secure || process.env.DASHBOARD_SECURE_COOKIE === "true"),
@@ -131,58 +134,6 @@ function registerAdmin(app, pool) {
       ON CONFLICT (id) DO NOTHING`, [id, name.trim(), departmentId, details.windowsQueue, siteId]);
     if (!rowCount) return res.status(409).json({ error: "This printer queue ID already exists or the department is unavailable." });
     res.status(201).json({ id });
-  });
-
-  router.post("/printers/registration", requirePermission("printers.manage"), requirePermission("agents.manage"), async (req, res) => {
-    const { name, siteId, departmentId, computerName, agentId, windowsQueue } = req.body ?? {};
-    const details = printerDetails({ windowsQueue });
-    if (!validName(name) || !validId(siteId) || !validId(departmentId) || typeof computerName !== "string" ||
-        !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(computerName.trim()) ||
-        typeof agentId !== "string" || !queueIdPattern.test(agentId.trim()) ||
-        !details?.windowsQueue) {
-      return res.status(400).json({ error: "Enter a printer name, site, department, Windows host name, agent ID, and local Windows queue name." });
-    }
-    const host = computerName.trim();
-    const registeredAgentId = agentId.trim();
-    const queueId = randomUUID();
-    const agentToken = randomBytes(32).toString("hex");
-    const agentHash = createHash("sha256").update(agentToken).digest("hex");
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(hashtext(lower($1)), hashtext(lower($2)))", [host, details.windowsQueue]);
-      const existing = await client.query(
-        `SELECT 1 FROM "WindowsAgent" a JOIN "PrinterQueue" q ON q.id = a."queueId"
-         WHERE lower(a."computerName") = lower($1) AND lower(q."windowsQueue") = lower($2)`,
-        [host, details.windowsQueue],
-      );
-      if (existing.rowCount) {
-        await client.query("ROLLBACK");
-        return res.status(409).json({ error: "This Windows queue is already registered on the selected host PC." });
-      }
-      const printer = await client.query(
-        `INSERT INTO "PrinterQueue" (id, name, "departmentId", "windowsQueue")
-         SELECT $1, $2, id, $4 FROM "Department" WHERE id = $3 AND "siteId" = $5`,
-        [queueId, name.trim(), departmentId, details.windowsQueue, siteId],
-      );
-      if (!printer.rowCount) {
-        await client.query("ROLLBACK");
-        return res.status(404).json({ error: "The selected department is unavailable." });
-      }
-      await client.query(
-        `INSERT INTO "WindowsAgent" (id, "computerName", "queueId", "tokenHash") VALUES ($1, $2, $3, $4)`,
-        [registeredAgentId, host, queueId, agentHash],
-      );
-      await client.query("COMMIT");
-      res.set("Cache-Control", "no-store").status(201).json({ queueId, agentId: registeredAgentId, agentToken });
-    } catch (error) {
-      await client.query("ROLLBACK");
-      if (error.code === "23505" && error.constraint === "WindowsAgent_pkey")
-        return res.status(409).json({ error: "This agent ID is already registered. Choose a new ID for this queue." });
-      throw error;
-    } finally {
-      client.release();
-    }
   });
 
   router.put("/printers/:id/department", requirePermission("printers.manage"), async (req, res) => {

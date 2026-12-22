@@ -11,6 +11,7 @@ const validText = (value, limit) => typeof value === "string" && value.length <=
 const { settleObservation, outcome } = require("./quota-accounting");
 
 function registerAgents(app, pool) {
+  require("./discovery").registerDiscovery(app, pool);
   app.use("/api/agents/:agentId", async (req, res, next) => {
     const token = req.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     const computerName = req.body?.computerName;

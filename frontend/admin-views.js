@@ -47,11 +47,15 @@ function renderPrinterAnalytics({ printers, assigned, printedPages, printerUsage
   table("printer-analytics", ["Printer ID", "Name", "Status", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
     printers.map((p) => [p.id, p.name, printerBadge(p), p.location, p.windowsQueue, p.hosts, p.registeredAgents,
       printedPages ? Math.round(Number(p.pages) / printedPages * 100) + "%" : null]), "No printer queues are registered.");
+  const registered = printers.filter(p => {
+    const bindings = adminData.discoveries?.filter(r => r.queueId === p.id);
+    return !bindings?.length || bindings.some(r => ["approved", "disabled"].includes(r.status));
+  });
   table("printer-inventory", ["Printer Name", "Status", "Site and department", "Host PC", "Registered Print Agent", "Windows Queue Name", "Action"],
-    printers.map((p) => [renameEntry(p, "/printers/", "Printer"), printerBadge(p), printerDepartmentEditor(p, adminData.departments),
-      p.hosts, p.registeredAgents, p.windowsQueue, printerDetails.button(p)]), "No printer queues are registered.");
+    registered.map((p) => [renameEntry(p, "/printers/", "Printer"), printerBadge(p), printerDepartmentEditor(p, adminData.departments),
+      p.hosts, p.registeredAgents, p.windowsQueue, discoveryActions(p)]), "No printer queues are registered.");
   $("printer-inventory").querySelectorAll("tbody tr").forEach((row, index) => {
-    row.dataset.printerId = printers[index].id;
+    row.dataset.printerId = registered[index].id;
   });
 }
 
@@ -100,7 +104,13 @@ function createPrinterDetails() {
   const dialog = $("printer-details");
 
   function printerEditor(printer) {
-    const button = element("button", "Edit details");
+    const button = element("button", "", "job-details-icon");
+    button.title = "Edit details";
+    button.setAttribute("aria-label", "Edit details for " + printer.name);
+    button.innerHTML = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15 5l4 4M3 21l5-1L21 7a2.83 2.83 0 0 0-4-4L4 16z"/>
+    </svg>`;
     button.type = "button";
     button.addEventListener("click", () => {
       selectedPrinterId = printer.id;

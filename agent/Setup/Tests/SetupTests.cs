@@ -15,6 +15,8 @@ internal class SetupTests : HttpMessageHandler
 {
     bool reject;
     bool heartbeat;
+    string approvals;
+    int checkins;
     string decision;
     static void Check(bool condition)
     {
@@ -26,6 +28,24 @@ internal class SetupTests : HttpMessageHandler
         var body = request.Content.ReadAsStringAsync().Result;
         Check(body.Contains(Environment.MachineName));
         Check(request.Method == HttpMethod.Post);
+        if (approvals != null)
+        {
+            if (request.RequestUri.AbsolutePath.EndsWith("/discover"))
+            {
+                Check(body.Contains("Office") && !body.Contains("documentName"));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(approvals) });
+            }
+            if (request.RequestUri.AbsolutePath.EndsWith("/heartbeat"))
+            {
+                Interlocked.Increment(ref checkins);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+            string id = request.RequestUri.Segments[3].TrimEnd('/');
+            var data = new { queueId = id, printerName = id, version = 1, pollIntervalMs = 500 };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent(new JavaScriptSerializer().Serialize(data))
+            });
+        }
         Check(request.RequestUri.AbsoluteUri.StartsWith("https://pilot.example.org/api/agents/test-1/"));
         if (request.RequestUri.AbsolutePath.EndsWith("/heartbeat"))
         {
@@ -78,6 +98,19 @@ internal class SetupTests : HttpMessageHandler
             var api = new SetupTests();
             using (var client = new HttpClient(api))
             {
+                int reads = 0;
+                Action poll = () => Discovery.Monitor(settings, state, true, CancellationToken.None, message => {}, client,
+                    () => new List<object> { new { queue = "Office" }, new { queue = "Store" } },
+                    name => { Interlocked.Increment(ref reads); return new List<QueueJob>(); });
+                api.approvals = "[]";
+                poll();
+                Check(reads == 0 && api.checkins == 0);
+                api.approvals = new JavaScriptSerializer().Serialize(new[] { "Office", "Store" }
+                    .Select(q => new { agentId = q, queueId = q, printerName = q }).ToArray());
+                poll();
+                Check(reads >= 2 && api.checkins == 2);
+                api.approvals = null;
+                Console.WriteLine("Pending installation stayed idle and two approved queues checked in independently.");
                 api.reject = true;
                 try { Setup.Fetch(settings, client); throw new Exception("Accepted rejected token"); }
                 catch (HttpRequestException) {}

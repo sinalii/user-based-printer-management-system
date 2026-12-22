@@ -29,6 +29,15 @@ app.get("/", (req, res) => {
 });
 
 app.listen(port, () => {
+  if (process.env.AGENT_LAN_IP) {
+    const reportError = error => console.error("LAN agent HTTPS listener failed:", error.message);
+    try {
+      require("./local-pilot").startPilot(true, pool, process.env.AGENT_LAN_IP)
+        .on("error", reportError);
+    } catch (error) {
+      reportError(error);
+    }
+  }
   if (process.platform === "win32" && process.env.AD_SYNC_EMBEDDED !== "false") {
     require("./ad-sync-service").main().catch(error => console.error("AD sync stopped:", error.message));
   }

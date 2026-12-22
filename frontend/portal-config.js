@@ -29,7 +29,7 @@ const dayFormat = new Intl.DateTimeFormat("sv-SE", {
   reports: ["Reports & Audit", "Download reports and review administrative events."],
   settings: ["Settings", "Review directory, connection, and endpoint configuration."],
   departments: ["Departments", "Manage the department master list."],
-  "master-printers": ["Printers", "Register and manage print queues."],
+  "master-printers": ["Printers", "Review installations and manage print queues."],
 };
 
 const adminAliases = { dashboard: "overview", jobs: "activity", printers: "analytics", approvals: "requests", "manager-accounts": "requests", agents: "analytics" };

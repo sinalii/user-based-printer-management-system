@@ -35,6 +35,7 @@ function createNotifications() {
       case "directory-sync": return ["settings", "directory-health"];
       case "print-alerts": return ["activity", "activity"];
       case "quota": return ["overview", dashboard.role === "manager" ? "quota-summary" : "organisation-quota-section"];
+      case "printer-approvals": return ["master-printers", "pending-printers"];
       case "printer":
         if (hasGrant(dashboard, "printers.manage", "agents.manage")) return ["master-printers", "printer-inventory"];
         return ["overview", "organisation-printer-status"];
@@ -58,6 +59,10 @@ function createNotifications() {
     // Run the router even when the user is already on this page.
     if (location.hash !== "#" + page) history.pushState(null, "", "#" + page);
     route();
+    if (target === "printer-approvals" || target === "printer") {
+      selectPrinterTab(target === "printer" ? "registered" : "pending");
+      load();
+    }
     const container = $(section);
     let focus = container.closest("section") || container;
     if (id != null) {

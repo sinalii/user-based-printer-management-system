@@ -36,6 +36,11 @@ internal sealed class Agent
 
     public void Run(bool once, CancellationToken stop)
     {
+        if (config.discover)
+        {
+            Discovery.Run(config, directory, once, stop, Log);
+            return;
+        }
         var token = AgentConfig.ReadToken(directory);
         using (var client = ApiClient.CreateTransport(token))
             Run(once, stop, client);

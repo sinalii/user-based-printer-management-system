@@ -20,6 +20,13 @@ async function notifications(pool, user) {
     items.push({ key, target, title, detail, time, id });
   };
 
+  if (admin && may("printers.manage") && may("agents.manage")) {
+    const { rows } = await pool.query(`SELECT h.id, h.host, count(*)::int AS total, max(r.created) AS latest
+      FROM "QueueRequest" r JOIN "PrintHost" h ON h.id=r.installation
+      WHERE r.present AND r.status='pending' GROUP BY h.id ORDER BY latest DESC`);
+    for (const row of rows) add("printer-approvals", "Print agent awaiting approval",
+      row.host + " ? " + row.total + " pending", row.latest, row.id, row.latest);
+  }
   if (admin && may("quotas.approve")) {
     const { rows: [row] } = await pool.query(
       `SELECT count(*) FILTER (WHERE status = 'pending')::int AS total, max(id) AS latest FROM "QuotaRequest"`);

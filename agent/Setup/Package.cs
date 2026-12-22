@@ -112,7 +112,7 @@ internal sealed class Package
             using (var entry = Registry.LocalMachine.CreateSubKey(key))
             {
                 entry.SetValue("DisplayName", "PrintPilot Agent (" + id + ")");
-                entry.SetValue("DisplayVersion", "1.0.0");
+                entry.SetValue("DisplayVersion", "2.0.0");
                 entry.SetValue("Publisher", "PrintPilot");
                 entry.SetValue("UninstallString", "\"" + setup + "\" /remove " + id);
                 entry.SetValue("NoModify", 1);
@@ -139,7 +139,7 @@ internal sealed class Package
             Directory.Delete(root, true);
             throw;
         }
-        throw new InvalidOperationException("Installed, but no healthy heartbeat was confirmed. Check service access to the printer and server. Log: " + Path.Combine(state, "agent.log"));
+        throw new InvalidOperationException("Installed, but the server did not confirm check-in. The service will retry. Check HTTPS trust and service access. Log: " + Path.Combine(state, "agent.log"));
     }
 
     void RemoveService()

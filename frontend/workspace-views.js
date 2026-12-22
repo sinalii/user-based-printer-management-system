@@ -67,7 +67,7 @@ function renderPanelAccess({ admin, manager, executive, canApprove, canReviewAcc
   $("account-requests").closest("section").hidden = !canReviewAccounts;
   $("approved-managers").closest("section").hidden = !hasGrant(dashboard, "roles.assign") || !hasGrant(dashboard, "users.view");
   $("held-jobs").closest("section").hidden = !canSeeAllJobs;
-  $("printer-form").closest("section").hidden = !(hasGrant(dashboard, "printers.manage") && hasGrant(dashboard, "agents.manage"));
+  $("discovery-controls").hidden = !(dashboard.role === "admin" && hasGrant(dashboard, "printers.manage") && hasGrant(dashboard, "agents.manage"));
   $("department-form").closest("section").hidden = !hasGrant(dashboard, "departments.manage");
   $("policy-form").closest("section").hidden = !hasGrant(dashboard, "policies.manage");
   $("audit-events").closest("section").hidden = !hasGrant(dashboard, "audit.view");

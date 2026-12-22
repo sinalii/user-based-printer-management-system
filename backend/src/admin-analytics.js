@@ -157,7 +157,8 @@ function registerAdminAnalytics(router, pool) {
       const { rowCount } = await pool.query(
         `UPDATE "PrinterQueue" SET
          "windowsQueue" = $2
-       WHERE id = $1`,
+       WHERE id = $1 AND NOT EXISTS (
+         SELECT FROM "QueueRequest" r JOIN "WindowsAgent" a ON a.id=r.binding WHERE a."queueId"=$1)`,
         [req.params.id, details.windowsQueue],
       );
       res.sendStatus(rowCount ? 204 : 404);

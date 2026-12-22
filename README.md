@@ -6,6 +6,6 @@
 | [backend](backend/) | PrintPilot API, AD import, quota decisions, agent registration, and PostgreSQL schema |
 | [frontend](frontend/) | PrintPilot administrator and manager dashboards |
 
-Install an agent on each Windows host that owns a monitored queue. Each agent configuration is bound to a computer and a registered queue. For multiple queues on the same host, use a separate agent ID per queue.
+Install one Windows agent per PC that owns local print queues. A PC can be outside Active Directory. The service discovers printers and asks an administrator to approve each queue before monitoring. Install only on the spooler host for a Windows share. For PCs with independent direct connections to one printer, approve each PC separately. Reports count queues individually.
 
-See the [agent setup guide](agent/README.md) for deployment and the [PrintPilot pilot guide](backend/PILOT.md) for AD import, dashboard access, and quotas.
+Apply the database migrations with `npx prisma migrate deploy` from `backend`, then build the Windows installer as described in the [agent setup guide](agent/README.md). See the [PrintPilot pilot guide](backend/PILOT.md) for the LAN build, AD import, dashboard access and quotas.

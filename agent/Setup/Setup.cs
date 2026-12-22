@@ -17,9 +17,6 @@ internal sealed class Setup : Form
     readonly TextBox agent = new TextBox();
     readonly TextBox token = new TextBox { UseSystemPasswordChar = true };
     readonly ComboBox printer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-#if !LOCAL_TEST
-    readonly ComboBox output = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-#endif
     readonly Panel body = new Panel();
     readonly Button next = new Button(), back = new Button();
     readonly Label title = new Label(), note = new Label(), progress = new Label();
@@ -120,7 +117,7 @@ internal sealed class Setup : Form
         page = index;
         body.Controls.Clear();
         note.ForeColor = Navy;
-        progress.Text = "Step " + (index + 1) + " of 4";
+        progress.Text = "Step " + (index + 1) + " of 3";
         back.Visible = index != 3;
         back.Text = index == 0 ? "Cancel" : "Back";
         next.Text = new[] { "Get started", "Test connection", "Install agent", "Finish" }[index];
@@ -128,8 +125,8 @@ internal sealed class Setup : Form
         if (index == 0)
         {
             Add(body, new Label { Text = "This PC    /    " + Environment.MachineName +
-                "\n\nInstall on the Windows computer that hosts the printer queue. Register this computer and printer in PrintPilot first." +
-                "\n\nHave your HTTPS server address, agent ID and token ready. The service starts with Windows and runs without an employee password." }, 0, 8, 504, 210);
+                "\n\nInstall on the Windows computer that hosts the printer queue. No domain membership or prior registration is required." +
+                "\n\nHave your HTTPS server address ready. The service starts with Windows and runs without an employee password." }, 0, 8, 504, 210);
             note.Text = "The agent reports job metadata including document names, usernames and page counts. It does not upload document contents.";
         }
         if (index == 1)
@@ -141,9 +138,15 @@ internal sealed class Setup : Form
 #else
             Field("HTTPS server address", server, 0);
 #endif
+#if LOCAL_TEST
             Field("Agent ID", agent, 70);
             Field("Agent token   /   Paste with Ctrl+V", token, 140);
             note.Text = "Use your trusted PrintPilot server address without /dashboard. Setup will verify the token and PC name (" + Environment.MachineName + ").";
+#else
+            note.Text = "Local printer queues will be sent for administrator approval. Monitoring starts after approval.";
+            next.Text = "Install agent";
+            progress.Text = "Step 2 of 3";
+#endif
             ActiveControl = body;
             server.Focus();
 #if LOCAL_TEST
@@ -151,32 +154,29 @@ internal sealed class Setup : Form
             token.Focus();
 #endif
         }
+#if LOCAL_TEST
         if (index == 2)
         {
             Add(body, new Label { Text = "Connected as " + config.agentId + " on " + Environment.MachineName +
                 "\nRegistered queue: " + config.printerName }, 0, 0, 510, 60);
             Field("Registered Windows queue", printer, 66);
-#if !LOCAL_TEST
-            Field("Quota enforcement — select the private output printer", output, 136);
-#endif
-            note.Text = printer.SelectedIndex < 0 ? "The registered printer was not found. Check the queue name and install the printer for this PC, then go back and test again." :
-                "For enforcement, register a paused holding queue on NUL: and select its separate output printer. Monitoring alone cannot block jobs.";
-#if LOCAL_TEST
+            note.Text = "The registered printer was not found. Check the local Windows queue name.";
             progress.Text = "Local test";
             title.Text = "Connection successful";
             next.Text = "Finish";
             printer.Enabled = false;
             if (printer.SelectedIndex >= 0)
                 note.Text = "The agent token, computer name and printer match the local registration. No service changes were made.";
-#endif
         }
+#endif
         if (index == 3)
         {
-            title.Text = String.IsNullOrEmpty(config.outputPrinterName) ? "Monitoring only" : "Quota enforcement configured";
-            token.Clear();
-            Add(body, new Label { Text = config.printerName + "\n\nThe service connected to PrintPilot and reported a healthy queue. It starts automatically with Windows." +
-                "\n\nPrint a test page and check Printers & Analytics > Observed Queue Jobs in the dashboard." }, 0, 4, 510, 211);
-            note.Text = "Manage the service in Windows Services. To remove it, use Windows Settings > Apps.";
+            progress.Text = "Step 3 of 3";
+            title.Text = "Agent installed";
+            Add(body, new Label { Text = "PrintPilot received the printer inventory from " + Environment.MachineName +
+                ". Monitoring starts after administrator approval. New queues are discovered automatically." +
+                "\n\nInstallation ID: " + config.agentId }, 0, 4, 510, 211);
+            note.Text = "The service starts with Windows. To remove it, use Windows Settings > Apps.";
         }
     }
 
@@ -225,6 +225,7 @@ internal sealed class Setup : Form
         note.ForeColor = Navy;
         try
         {
+#if LOCAL_TEST
             string secret = token.Text.Trim();
             if (page == 1)
             {
@@ -239,33 +240,17 @@ internal sealed class Setup : Form
                 printer.Items.Clear();
                 printer.Items.AddRange(names);
                 printer.SelectedIndex = Array.FindIndex(names, n => String.Equals(n, queue.printerName, StringComparison.OrdinalIgnoreCase));
-#if !LOCAL_TEST
-                output.Items.Clear();
-                output.Items.Add("Monitor only (no quota blocking)");
-                output.Items.AddRange(names.Where(n => !String.Equals(n, queue.printerName, StringComparison.OrdinalIgnoreCase)).ToArray());
-                output.SelectedIndex = -1;
-#endif
                 ShowPage(2);
             }
-#if !LOCAL_TEST
-            else
-            {
-                if (!String.Equals(printer.SelectedItem as string, config.printerName, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Select the registered Windows queue or update its name in PrintPilot and test again.");
-                if (output.SelectedIndex < 0)
-                    throw new InvalidOperationException("Choose a private output printer or explicitly select monitoring only.");
-                config.outputPrinterName = output.SelectedIndex == 0 ? null : (string)output.SelectedItem;
-                config.spoolDirectory = config.outputPrinterName == null ? null :
-                    Path.Combine(Environment.SystemDirectory, "spool", "PRINTERS");
-                note.Text = "Installing the Windows service and checking its first heartbeat...";
-                await Task.Run(() => {
-                    PrintSpoolerMonitor.Read(config.printerName);
-                    if (config.outputPrinterName != null)
-                        PrintSpoolerMonitor.ValidateHoldingQueues(config.printerName, config.outputPrinterName);
-                    new Package(config.agentId).Install(config, secret);
-                });
-                ShowPage(3);
-            }
+#else
+            var bytes = new byte[32];
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create()) rng.GetBytes(bytes);
+            string secret = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+            config = Validate(server.Text.Trim(), Guid.NewGuid().ToString("N"), secret);
+            config.discover = true;
+            note.Text = "Installing the service and sending the printer inventory...";
+            await Task.Run(() => new Package("Discovery").Install(config, secret));
+            ShowPage(3);
 #endif
         }
         catch (Exception e)
@@ -275,7 +260,7 @@ internal sealed class Setup : Form
 #if LOCAL_TEST
                 "Local connection failed. " + e.GetBaseException().Message :
 #else
-                "Connection failed. Check the HTTPS address, certificate trust, PC registration, ID and token. " + e.Message :
+                "Connection failed. Check the HTTPS address, certificate trust and server availability. " + e.Message :
 #endif
                 e.GetBaseException().Message;
         }

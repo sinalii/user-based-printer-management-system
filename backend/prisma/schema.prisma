@@ -255,3 +255,28 @@ model SystemSetting {
   operationalNote String?
 }
 
+
+model PrintHost {
+  id String @id
+  host String
+  credential String
+  ip String
+  version String
+  installed DateTime @default(now()) @db.Timestamptz
+  seen DateTime @default(now()) @db.Timestamptz
+  requests QueueRequest[]
+}
+
+model QueueRequest {
+  id String @id
+  installation String
+  device PrintHost @relation(fields:[installation], references:[id], onDelete:NoAction, onUpdate:NoAction)
+  queue String
+  driver String
+  port String
+  status String @default("pending")
+  binding String?
+  present Boolean @default(true)
+  created DateTime @default(now()) @db.Timestamptz
+  history Json @default("[]")
+}

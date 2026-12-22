@@ -5,20 +5,20 @@
 Use a stable private IPv4 address on the server. From backend in Windows PowerShell,
 run `.\New-LocalPilotCertificate.ps1 -LanAddress 192.168.47.173` once, substituting
 the server's current address. From agent run `.\build-setup.cmd lan`.
-Only distribute `dist\PrintPilot-LAN-HTTPS-Setup.exe` to approved test PCs.
+Only distribute `dist\PrintPilot-Agent-Setup.exe` to approved test PCs.
 The installer and service trust the embedded public certificate for that IP on
 port 8444. Keep the private key in the server user's restricted
 `%LOCALAPPDATA%\PrintPilot\LanHttps` folder.
 
-Start the listener from backend with `npm.cmd run pilot:lan` after restart.
+Set `AGENT_LAN_IP=192.168.47.173` in backend/.env using the certificate IP and restart the backend. This starts the agent HTTPS listener with the dashboard. For standalone operation, omit that setting and run `npm.cmd run pilot:lan` separately.
 The listener accepts the server's IPv4 subnet and serves agent endpoints and
 `/health`. Keep the normal dashboard and local HTTPS listener separate.
 Use an approved firewall rule scoped to Node, TCP 8444, the server address,
 the office subnet and the domain profile. Test from a second PC using
-`Test-NetConnection 192.168.47.173 -Port 8444` and the wizard's **Test connection**.
-Register each host and local queue with a unique agent ID first.
+`Test-NetConnection 192.168.47.173 -Port 8444`. Run **Install agent** and compare the installation ID with **Printers ? Pending approvals**. Approve the required local queues. The dashboard serves `PrintPilot-Agent-Setup.exe`. Build it with `build-setup.cmd lan` for this pilot. Rebuild the installer after changing the LAN certificate.
 
-Stop the pilot when testing ends and remove its firewall rule if installed.
+
+Remove AGENT_LAN_IP and restart the backend or stop the standalone pilot when testing ends and remove its firewall rule if installed.
 The certificate lasts 30 days. If the address changes or the certificate expires,
 stop the listener, securely archive the old LanHttps directory, generate a new
 certificate, rebuild and reinstall the LAN pilot agents after draining their
@@ -39,8 +39,7 @@ From `agent`, run `.\build-local-check.cmd https` and `.\build-setup.cmd pilot`.
 The local HTTPS builds embed the public certificate and trust only that exact
 certificate at the loopback address. Windows-wide trust is unchanged.
 
-Use `dist\PrintPilot-HTTPS-Check.exe` with an existing agent. For a fresh ID
-and separate registered queue use `dist\PrintPilot-Local-HTTPS-Setup.exe`.
+Use `dist\PrintPilot-HTTPS-Check.exe` with an existing agent. For a fresh installation with admin approval use `dist\PrintPilot-Local-HTTPS-Setup.exe`.
 Do not use either build on a department PC. The 30-day certificate expires
 even if a service is still running. For renewal, stop the pilot listener,
 archive the old certificate folder securely, create a new certificate and

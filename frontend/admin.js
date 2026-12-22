@@ -175,5 +175,5 @@ function renderDepartments(departments) {
   const printer = $("printer-form").elements;
   printerSiteOptions(printer.siteId, printer.siteId.value);
   printerDepartmentOptions(printer.departmentId, printer.siteId, printer.departmentId.value);
-  renderPrinterHostSuggestions();
+  renderDiscovery();
 }

@@ -552,20 +552,13 @@ dialog::backdrop { background: #102243a8; }
 .settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 1rem; margin-top: 1rem; }
 .settings-note { grid-column: 1 / -1; }
 #printer-details { max-height: 92vh; }
-.printer-registration { display: grid; gap: 1rem; margin-top: 1rem; }
-.printer-registration fieldset {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: .7rem 1rem;
-  min-width: 0;
-  margin: 0;
-  padding: .8rem 1rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.printer-registration legend { padding-inline: .35rem; font-weight: 700; }
-.printer-registration p { grid-column: 1 / -1; }
-.printer-registration > button { justify-self: start; }
+#discovery-controls .dialog-actions { flex-wrap: wrap; justify-content: flex-start; margin-top: 1rem; }
+#printer-review { width: min(92vw, 560px); overflow-wrap: anywhere; }
+#review-assignment { margin: 0; padding: 0; border: 0; min-width: 0; }
+#printer-review label { margin-top: .8rem; }
+#printer-review input[type=checkbox] { width: auto; }
+#review-more label, #replace-warning { display: flex; align-items: center; gap: .6rem; }
+#review-error { color: #a42a24; }
 #printer-details-form details label { margin-top: .55rem; }
 .admin-hero {
   display: flex;

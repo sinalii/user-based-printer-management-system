@@ -11,7 +11,7 @@ function visibleTargets(user) {
   const allowed = {
     admin: {
       "quota-approvals": may("quotas.approve"), "manager-approvals": may("managers.review"),
-      printer: printers, "directory-sync": may("system.settings.manage"),
+      "printer-approvals": may("printers.manage") && may("agents.manage"), printer: printers, "directory-sync": may("system.settings.manage"),
     },
     executive: { "printer-health": printers, "print-alerts": may("printjobs.view_all"), quota: quotas },
     manager: user.departmentId ? { quota: quotas, request: may("quotas.request") } : {},

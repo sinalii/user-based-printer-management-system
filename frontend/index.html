@@ -415,26 +415,24 @@
           </section>
         </div>
         <div id="master-printers" data-panel hidden>
-          <section class="card"><h2>Register a printer queue</h2>
-            <form id="printer-form" class="printer-registration">
-              <fieldset>
-                <legend>Basic Information</legend>
-                <label>Site<select name="siteId" required></select></label>
-                <label>Department<select name="departmentId" required disabled></select></label>
-                <label>Printer Name<input name="name" required maxlength="120"></label>
-              </fieldset>
-              <fieldset>
-                <legend>Connection and Assignment</legend>
-                <label>Connected PC / Host PC<input name="computerName" list="printer-host-suggestions" required maxlength="63" autocomplete="off"></label>
-                <datalist id="printer-host-suggestions"></datalist>
-                <label>Registered Print Agent<input name="agentId" required maxlength="64" aria-describedby="printer-agent-help"></label>
-                <label>Windows Queue Name<input name="windowsQueue" required maxlength="200"></label>
-                <p class="secondary" id="printer-agent-help">Enter a new agent ID to register it with this queue.</p>
-              </fieldset>
-              <button class="primary">Register printer</button>
-            </form>
+          <section class="card" id="discovery-controls">
+            <div class="section-heading"><h2>Printer management</h2>
+              <a id="download-agent" href="/api/dashboard/admin/installer" download>Download Windows agent</a>
+            </div>
+            <p>Install once per PC. For a shared Windows printer, install on the PC hosting the queue. For direct connections, approve each PC separately.</p>
+            <div class="dialog-actions">
+              <button id="show-pending">Pending approvals</button>
+              <button id="show-registered">Registered printers</button>
+              <button id="show-rejected">Rejected</button>
+              <button id="refresh-discovery">Refresh</button>
+            </div>
+            <p id="discovery-status" role="status"></p>
           </section>
-          <section class="card"><h2>Registered printers</h2><div class="table" id="printer-inventory"></div></section>
+          <section class="card" id="pending-section" hidden><h2>Pending approvals</h2>
+            <div class="table" id="pending-printers"></div></section>
+          <section class="card" id="registered-section"><h2>Registered printers</h2><div class="table" id="printer-inventory"></div></section>
+          <section class="card" id="rejected-section" hidden><h2>Rejected and revoked</h2>
+            <div class="table" id="rejected-printers"></div></section>
         </div>
       </main>
     </div>
@@ -494,13 +492,21 @@
     </form>
   </dialog>
 
-  <dialog id="printer-agent-credentials" aria-labelledby="printer-agent-credentials-heading">
-    <h2 id="printer-agent-credentials-heading">Print Agent Registration</h2>
-    <p class="secondary">Copy the token before closing. Use it with the agent ID when setting up the Windows agent on the host PC.</p>
-    <form method="dialog">
-      <label>Agent ID<input id="registered-agent-id" readonly></label>
-      <label>Agent token<input id="registered-agent-token" readonly autocomplete="off"></label>
-      <div class="dialog-actions"><button class="primary">Done</button></div>
+  <dialog id="printer-review" aria-labelledby="review-title">
+    <h2 id="review-title">Review printer</h2>
+    <p id="review-host"></p>
+    <p>Verify the installation ID with the installer before granting access.</p>
+    <form id="printer-form">
+      <fieldset id="review-assignment">
+        <label>Site<select name="siteId" required></select></label>
+        <label>Department<select name="departmentId" required disabled></select></label>
+        <label>Printer name<input name="name" required maxlength="120"></label>
+        <label id="replace-warning"><input type="checkbox" name="replace"> Replace the previous installation and keep its print history</label>
+      </fieldset>
+      <div id="review-more"></div>
+      <p id="review-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="cancel-review">Cancel</button>
+        <button type="button" id="reject-review">Reject</button><button class="primary">Approve</button></div>
     </form>
   </dialog>
 

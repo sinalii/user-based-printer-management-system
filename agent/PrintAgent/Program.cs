@@ -18,7 +18,7 @@ internal static class Program
             if (args.Length == 1)
             {
                 var config = AgentConfig.Read(path);
-                using (var service = new PrintAgentService(path, config.agentId))
+                using (var service = new PrintAgentService(path, config.discover ? "Discovery" : config.agentId))
                     ServiceBase.Run(service);
             }
             else

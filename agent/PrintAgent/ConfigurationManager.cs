@@ -7,6 +7,7 @@ using System.Web.Script.Serialization;
 
 internal sealed class AgentConfig
 {
+    public bool discover { get; set; }
     public string agentId { get; set; }
     public string queueId { get; set; }
     public string printerName { get; set; }
