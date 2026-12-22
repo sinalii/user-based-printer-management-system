@@ -40,21 +40,21 @@ function createPrintActivity() {
     }
     table("jobs", ["Job ID", "Employee", "Username", "Submitting PC", "Printer", "Document", "Printed pages", "Decision", "Reason", "Time (SLT)"],
       jobs.map((job) => [
-        job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, job.documentName, job.printedPages ?? "Unconfirmed",
-        badge(job.decision, decisionLabel[job.decision] ?? titleCase(job.decision)),
+        job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, job.documentName, printedPageLabel(job),
+        jobDecisionBadge(job),
         job.reason?.replaceAll("_", " "), displayDate(job.createdAt),
       ]), term || decision ? "No recent jobs match these filters." : "No print jobs have been recorded.");
   }
 
   function renderEmployeeActivityJobs(shown, emptyMessage) {
     text("manager-jobs-count", number.format(shown.reduce((sum, job) => sum + Number(job.printedPages ?? 0), 0)) + " pages printed in these jobs");
-    table("jobs", ["Employee", "Username / User ID", "Department", "Job ID", "Printer", "Printed pages", "Print Date & Time (SLT)", "Details"],
+    table("jobs", ["Employee", "Username / User ID", "Department", "Job ID", "Printer", "Printed pages", "Decision", "Print Date & Time (SLT)", "Details"],
       shown.map((job) => {
         const user = element("div", job.owner);
         if (job.userId != null) user.append(element("small", "ID " + job.userId, "dashboard-printer-name"));
         const printer = element("div", job.queueId);
         if (job.printer !== job.queueId) printer.append(element("small", job.printer, "dashboard-printer-name"));
-        return [job.employeeName ?? job.owner, user, job.departmentName, job.jobId, printer, job.printedPages ?? "Unconfirmed",
+        return [job.employeeName ?? job.owner, user, job.departmentName, job.jobId, printer, printedPageLabel(job), jobDecisionBadge(job),
           displayDate(job.createdAt), jobDetailsButton(job)];
       }), emptyMessage);
   }
@@ -87,11 +87,11 @@ function createPrintActivity() {
         const result = await request("/api/dashboard/jobs/mine?" + query);
         if (current !== employeeHistorySequence) return;
         const rows = expanded ? result.jobs : result.jobs.slice(0, 6);
-        table("employee-jobs", ["Job ID", "Document", "Printer", "Printed pages", "Date (SLT)"],
+        table("employee-jobs", ["Job ID", "Document", "Printer", "Requested pages", "Printed pages", "Decision", "Date (SLT)"],
           rows.map((job) => {
             const printer = element("div", job.printer);
             if (job.queueId !== job.printer) printer.append(element("small", job.queueId, "dashboard-printer-name"));
-            return [job.jobId, job.documentName, printer, job.printedPages ?? "Unconfirmed",
+            return [job.jobId, job.documentName, printer, job.pages, printedPageLabel(job), jobDecisionBadge(job),
               displayDate(job.createdAt)];
           }), expanded ? "No personal print jobs match these filters." : "No personal print jobs have been recorded.");
         $("employee-history-pager").hidden = !expanded || (!employeeHistoryOffset && !result.hasNext);

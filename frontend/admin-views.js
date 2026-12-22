@@ -44,11 +44,11 @@ function renderPrinterAnalytics({ printers, assigned, printedPages, printerUsage
   ]);
   usageBars("printer-utilization-chart", printerUsage, "Register a printer to see its print volume.");
   usageBars("department-usage-chart", departmentTotals, "No departments or department print activity to display.");
-  table("printer-analytics", ["Printer ID", "Name", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
-    printers.map((p) => [p.id, p.name, p.location, p.windowsQueue, p.hosts, p.registeredAgents,
+  table("printer-analytics", ["Printer ID", "Name", "Status", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
+    printers.map((p) => [p.id, p.name, printerBadge(p), p.location, p.windowsQueue, p.hosts, p.registeredAgents,
       printedPages ? Math.round(Number(p.pages) / printedPages * 100) + "%" : null]), "No printer queues are registered.");
-  table("printer-inventory", ["Printer Name", "Site and department", "Host PC", "Registered Print Agent", "Windows Queue Name", "Action"],
-    printers.map((p) => [renameEntry(p, "/printers/", "Printer"), printerDepartmentEditor(p, adminData.departments),
+  table("printer-inventory", ["Printer Name", "Status", "Site and department", "Host PC", "Registered Print Agent", "Windows Queue Name", "Action"],
+    printers.map((p) => [renameEntry(p, "/printers/", "Printer"), printerBadge(p), printerDepartmentEditor(p, adminData.departments),
       p.hosts, p.registeredAgents, p.windowsQueue, printerDetails.button(p)]), "No printer queues are registered.");
   $("printer-inventory").querySelectorAll("tbody tr").forEach((row, index) => {
     row.dataset.printerId = printers[index].id;

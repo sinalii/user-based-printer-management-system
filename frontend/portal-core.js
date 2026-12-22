@@ -39,6 +39,26 @@ function element(tag, value, className) {
   return node;
 }
 
+const printerStatuses = {
+  available: ["Available", "var(--queue-healthy)"],
+  disconnected: ["Agent disconnected", "#e58316"],
+  error: ["Printer error", "var(--queue-attention)"],
+  never: ["Never connected", "#a4adba"],
+  unmonitored: ["Unmonitored", "#64748b"],
+};
+
+function printerStatus(printer) {
+  if (printer.healthy) return "available";
+  if (printer.monitored === false || Number(printer.agents) === 0) return "unmonitored";
+  if (printer.online) return "error";
+  return printer.everConnected ? "disconnected" : "never";
+}
+
+function printerBadge(printer) {
+  const status = printerStatus(printer);
+  return badge(status, printerStatuses[status][0]);
+}
+
 function badge(value, label = titleCase(value)) {
   const node = element("span", label, "badge");
   node.dataset.state = value;

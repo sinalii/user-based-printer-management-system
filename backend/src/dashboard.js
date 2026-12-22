@@ -1,4 +1,5 @@
 const { roleIds } = require("./roles");
+const { printerHealth, recent } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
 const { adminQuotaUsage, employeeKey, printHistory, quotaUsage } = require("./print-history");
 const { notificationFeed, markRead } = require("./notification-history");
@@ -227,7 +228,7 @@ function registerDashboard(app, pool) {
         `SELECT a.id, a."computerName", q.name AS printer, a."lastSeen", a."queueHealthy",
                 a."appliedConfigVersion",
                 CASE WHEN q."windowsQueue" IS NOT NULL THEN q."configVersion" END AS "configVersion",
-                COALESCE(a."lastSeen" >= now() - interval '90 seconds', false) AS online
+                COALESCE(${recent}, false) AS online
          FROM "WindowsAgent" a JOIN "PrinterQueue" q ON q.id = a."queueId"
          WHERE ($1::int[] IS NULL OR q."departmentId" = ANY($1)) ORDER BY a.id`,
         [scope],
@@ -237,8 +238,7 @@ function registerDashboard(app, pool) {
                 COALESCE(sum(j."printedPages"), 0) AS pages,
                 max(j."createdAt") AS "lastActivity",
                 EXISTS (SELECT 1 FROM "WindowsAgent" a WHERE a."queueId" = q.id) AS monitored,
-                EXISTS (SELECT 1 FROM "WindowsAgent" a WHERE a."queueId" = q.id
-                        AND a."lastSeen" >= now() - interval '90 seconds' AND a."queueHealthy") AS healthy
+                ${printerHealth}
          FROM "PrinterQueue" q LEFT JOIN ${printHistory} j ON j."queueId" = q.id
            AND (NOT $4::boolean OR j.decision IN ('allow', 'observed'))
            AND ($1::int[] IS NULL OR j."departmentId" = ANY($1))
@@ -330,7 +330,7 @@ function registerDashboard(app, pool) {
         typeof offset !== "string" || !/^\d{1,10}$/.test(offset) || Number(offset) > 2147483647)
       return res.sendStatus(400);
     const { rows } = await pool.query(
-      `SELECT j."jobId", j."queueId", j."documentName", j.pages, j."printedPages", j.decision, j."createdAt", q.name AS printer
+      `SELECT j."jobId", j."queueId", j."documentName", j.pages, j."printedPages", j.decision, j.reason, j."createdAt", q.name AS printer
        FROM ${printHistory} j JOIN "PrinterQueue" q ON q.id = j."queueId"
        WHERE j."userId" = $1 AND ($2::text = '' OR j.decision = $2)
          AND ($3::text = '' OR strpos(lower(concat_ws(' ', j."jobId", j."documentName", q.name, q.id)), lower($3)) > 0)

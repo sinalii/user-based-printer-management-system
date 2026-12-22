@@ -15,6 +15,7 @@ internal class SetupTests : HttpMessageHandler
 {
     bool reject;
     bool heartbeat;
+    string decision;
     static void Check(bool condition)
     {
         if (!condition) throw new Exception("Setup assertion failed.");
@@ -30,6 +31,14 @@ internal class SetupTests : HttpMessageHandler
         {
             heartbeat = body.Contains("\"queueHealthy\":true");
             return Task.FromResult(new HttpResponseMessage(reject ? HttpStatusCode.Unauthorized : HttpStatusCode.NoContent));
+        }
+        if (request.RequestUri.AbsolutePath.EndsWith("/decision"))
+        {
+            Check(body.Contains("\"pages\":10"));
+            return Task.FromResult(new HttpResponseMessage(reject ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"decision\":\"" + decision + "\"}")
+            });
         }
         Check(request.RequestUri.AbsolutePath.EndsWith("/configuration"));
         return Task.FromResult(new HttpResponseMessage(reject ? HttpStatusCode.Unauthorized : HttpStatusCode.OK)
@@ -94,6 +103,24 @@ internal class SetupTests : HttpMessageHandler
                     Check(api.heartbeat && File.Exists(ready) == !rejected);
                 }
                 Console.WriteLine("Only an acknowledged healthy heartbeat signaled setup success.");
+                settings.outputPrinterName = "Private output";
+                settings.spoolDirectory = state;
+                var job = new QueueJob { Id = 1, Pages = 10, Size = 1, Ready = true,
+                    Submitted = DateTime.UtcNow, Owner = "alex", DataType = "RAW" };
+                File.WriteAllBytes(Path.Combine(state, "00001.SPL"), new byte[] { 1 });
+                var jobs = new List<QueueJob> { job };
+                foreach (string result in new[] { "offline", "hold", "block", "allow" })
+                {
+                    api.reject = result == "offline";
+                    api.decision = result;
+                    int removed = 0, forwarded = 0;
+                    var held = new HeldPrintJobs(settings, state, message => {}, (h, o) => {},
+                        name => jobs, (name, id) => removed++, (name, doc, data) => forwarded++);
+                    Check(held.Inspect(jobs, new ApiClient(settings, client), CancellationToken.None));
+                    Check(removed == (result == "block" || result == "allow" ? 1 : 0));
+                    Check(forwarded == (result == "allow" ? 1 : 0));
+                }
+                Console.WriteLine("Simulated spooler forwarded only approved jobs and removed blocked jobs.");
             }
         }
         finally { Directory.Delete(state, true); }

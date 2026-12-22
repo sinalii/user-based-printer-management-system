@@ -401,6 +401,10 @@ td { overflow-wrap: anywhere; }
 #jobs > table:has(.job-details-icon) :is(th, td):last-child { text-align: center; }
 .empty { padding: .85rem; background: var(--background); color: var(--muted); border-radius: 10px; }
 .badge { display: inline-block; padding: .22rem .56rem; border-radius: 20px; background: var(--soft); color: var(--deep); font-weight: 650; white-space: nowrap; }
+.badge[data-state="available"] { background: #e4f6ee; color: #165c43; }
+.badge[data-state="disconnected"] { background: #fff1d9; color: #914400; }
+.badge[data-state="error"] { background: #ffe9ee; color: #96354a; }
+.badge[data-state="never"], .badge[data-state="unmonitored"] { background: #eef1f5; color: #475569; }
 .badge[data-state="approved"], .badge[data-state="allow"] { background: #e4f6ee; color: #165c43; }
 .badge[data-state="rejected"], .badge[data-state="block"] { background: #ffe9ee; color: #96354a; }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; margin-top: 1rem; }

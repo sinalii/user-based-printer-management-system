@@ -25,13 +25,13 @@ async function syncDirectory(employees, connectionString = process.env.DATABASE_
   const client = new Client({ connectionString, connectionTimeoutMillis: 5000 });
   try {
     await client.connect();
-    return await applySnapshot(client, employees, inventory, runId);
+    return await applySnapshot(client, employees, inventory, runId, true);
   } finally {
     await client.end();
   }
 }
 
-async function applySnapshot(client, employees, inventory, runId) {
+async function applySnapshot(client, employees, inventory, runId, additionsOnly = false) {
   await client.query("BEGIN");
   try {
     await client.query('LOCK TABLE "EmployeePcAssignment", "EmployeeOnboardingCode" IN SHARE ROW EXCLUSIVE MODE');
@@ -68,6 +68,48 @@ async function applySnapshot(client, employees, inventory, runId) {
        WHERE candidates = 1 AND b.email IS NOT NULL`,
       [JSON.stringify(employees), JSON.stringify(inventory)],
     );
+    const { inserted, updated, deactivated, mapped } = additionsOnly
+      ? await addEmployees(client, employees)
+      : await reconcileEmployees(client);
+    if (runId) {
+      await client.query(
+        `UPDATE "DirectorySyncRun" SET status = 'succeeded', "finishedAt" = now(),
+         "newEmployees" = $2, "updatedEmployees" = $3, "deactivatedEmployees" = $4, "computerCount" = $5
+         WHERE id = $1`,
+        [runId, inserted, updated, deactivated, inventory.length],
+      );
+    }
+    await client.query("COMMIT");
+    return { total: employees.length, mapped, inserted, updated, deactivated };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+
+async function addEmployees(client, employees) {
+  const { rows } = await client.query(`
+    WITH candidates AS (
+      SELECT lower(trim("sAMAccountName")) AS username, lower(trim(mail)) AS email,
+             count(*) OVER (PARTITION BY lower(trim(mail))) AS owners
+      FROM jsonb_to_recordset($1::jsonb) AS e("sAMAccountName" text, mail text)
+    )
+    INSERT INTO "Employee" (username,email)
+    SELECT username,email FROM candidates WHERE owners=1 AND email <> ''
+    ON CONFLICT DO NOTHING RETURNING username`, [JSON.stringify(employees)]);
+  const assignments = await client.query(`
+    INSERT INTO "EmployeePcAssignment" ("computerName", department, email)
+    SELECT n."computerName", n.department, n.email FROM next_pc_assignments n
+    JOIN "Employee" e USING (username,email)
+    WHERE NOT EXISTS (SELECT FROM "EmployeePcAssignment" a
+                      WHERE lower(a."computerName")=lower(n."computerName"))
+    ON CONFLICT DO NOTHING RETURNING email`);
+  return { inserted: rows.length, updated: 0, deactivated: 0,
+    mapped: new Set(assignments.rows.map(row => row.email)).size };
+}
+
+async function reconcileEmployees(client) {
     const { rows: [{ inserted, updated, deactivated, mapped }] } = await client.query(
       `WITH previous AS (
          SELECT e.username, a."computerName", a.department, a.email
@@ -104,20 +146,7 @@ async function applySnapshot(client, employees, inventory, runId) {
       ON CONFLICT (email) DO NOTHING`);
     await client.query(`INSERT INTO "EmployeePcAssignment" ("computerName", department, email)
       SELECT "computerName", department, email FROM next_pc_assignments`);
-    if (runId) {
-      await client.query(
-        `UPDATE "DirectorySyncRun" SET status = 'succeeded', "finishedAt" = now(),
-         "newEmployees" = $2, "updatedEmployees" = $3, "deactivatedEmployees" = $4, "computerCount" = $5
-         WHERE id = $1`,
-        [runId, inserted, updated, deactivated, inventory.length],
-      );
-    }
-    await client.query("COMMIT");
-    return { total: employees.length, mapped, inserted, updated, deactivated };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  }
+    return { inserted, updated, deactivated, mapped };
 }
 
 module.exports = { syncDirectory, applySnapshot };

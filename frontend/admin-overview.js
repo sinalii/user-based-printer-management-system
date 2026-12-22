@@ -5,10 +5,11 @@ function renderAdminOverview(printers, pending) {
   const showVolume = hasGrant(dashboard, "printjobs.view_all");
   const showQuota = hasGrant(dashboard, "quotas.view", "quotas.manage");
   const showPending = hasGrant(dashboard, "quotas.approve") || (executive && showQuota);
-  const healthy = printers.filter((printer) => printer.healthy).length;
-  const unmonitored = printers.filter((printer) => printer.monitored === false || Number(printer.agents) === 0).length;
+  const counts = Object.fromEntries(Object.keys(printerStatuses).map(key => [key, 0]));
+  for (const printer of printers) counts[printerStatus(printer)]++;
+  const { available: healthy, unmonitored } = counts;
   const attention = printers.length - healthy - unmonitored;
-  const health = { healthy, unmonitored, attention, total: printers.length };
+  const health = { counts, healthy, unmonitored, attention, total: printers.length };
   renderOverviewHeader({ executive, showPrinters, showQuota, showVolume, showPending }, health, today, pending);
   renderQueueHealth(health);
   renderQuotaUtilization(activity, executive);
@@ -48,7 +49,7 @@ function renderOverviewHeader(access, health, today, pending) {
   metrics("metrics", [
     ...(showPrinters ? [
       ["Total Printers", number.format(total), "Registered queues"],
-      ["Healthy / Unmonitored / Attention", [healthy, unmonitored, attention].map((count) => number.format(count)).join(" / "), "Reported queue status"],
+      ["Available / Unmonitored / Attention", [healthy, unmonitored, attention].map((count) => number.format(count)).join(" / "), "Reported queue status"],
     ] : []),
     ...(showVolume ? [["Pages Printed Today", number.format(BigInt(today.printed ?? 0)), "Confirmed by Windows"]] : []),
     ...(showPending ? [["Pending Approvals", number.format(pending), executive && !hasGrant(dashboard, "managers.review") ?
@@ -56,12 +57,10 @@ function renderOverviewHeader(access, health, today, pending) {
   ]);
 }
 
-function renderQueueHealth({ healthy, unmonitored, attention, total }) {
-  const states = [
-    ["Healthy", healthy, "var(--queue-healthy)"],
-    ["Unmonitored", unmonitored, "var(--queue-unmonitored)"],
-    ["Attention", attention, "var(--queue-attention)"],
-  ];
+function renderQueueHealth({ counts, total }) {
+  const states = Object.entries(printerStatuses)
+    .filter(([key]) => key !== "unmonitored" || counts[key])
+    .map(([key, [label, color]]) => [label, counts[key], color]);
   dashboardRing("printer-status-ring", number.format(total), "Registered queues",
     states.map(([, count, color]) => [color, count]));
   $("printer-status-legend").replaceChildren(...states.map(([label, count, color]) => {

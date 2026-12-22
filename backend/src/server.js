@@ -29,6 +29,9 @@ app.get("/", (req, res) => {
 });
 
 app.listen(port, () => {
+  if (process.platform === "win32" && process.env.AD_SYNC_EMBEDDED !== "false") {
+    require("./ad-sync-service").main().catch(error => console.error("AD sync stopped:", error.message));
+  }
   require("./print-retention").startPrintRetention(pool);
   require("./print-completions").monitorCompletions(pool);
   console.log(`Server listening on port ${port}`);

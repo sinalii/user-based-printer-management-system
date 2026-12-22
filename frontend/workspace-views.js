@@ -92,17 +92,20 @@ function renderReportLinks() {
 
 function renderAgents({ admin }) {
   const { agents } = dashboard;
+  const status = agent => printerBadge({
+    healthy: agent.online && agent.queueHealthy, online: agent.online, everConnected: !!agent.lastSeen,
+  });
   const showAgents = !admin && dashboard.permissions.includes("agents.view");
   $("overview-agents-panel").hidden = !showAgents;
   if (showAgents) {
     table("overview-agents", ["Printer", "Host PC", "Connection", "Queue Status", "Last seen (SLT)"],
       agents.map((agent) => [agent.printer, agent.computerName, agent.online ? "Online" : "Offline",
-        agent.online ? (agent.queueHealthy ? "Available" : "Needs attention") : "Unavailable",
+        status(agent),
         displayDate(agent.lastSeen)]), "No print agents are registered for this workspace.");
   }
   if (hasGrant(dashboard, "agents.view")) {
-    table("agent-table", ["Agent", "Computer", "Printer", "Connection", "Configuration", "Last seen (SLT)"],
-      agents.map((agent) => [agent.id, agent.computerName, agent.printer, agent.online ? "Online" : "Offline",
+    table("agent-table", ["Agent", "Computer", "Printer", "Status", "Configuration", "Last seen (SLT)"],
+      agents.map((agent) => [agent.id, agent.computerName, agent.printer, status(agent),
         agentConfigurationStatus(agent), displayDate(agent.lastSeen)]),
       "No agents are registered.");
   }
@@ -224,7 +227,7 @@ function renderDepartmentPrinters(printers, role) {
   if (role === "manager") {
     table("printers", ["Printer", "Status", "Last used (SLT)"],
       printers.map((printer) => [printer.name,
-        badge(printer.healthy ? "allow" : "hold", printer.healthy ? "Available" : printer.monitored ? "Unavailable" : "Unmonitored"),
+        printerBadge(printer),
         printer.lastActivity ? displayDate(printer.lastActivity) : "No recorded use"]),
     "No printers are assigned to this department.");
   } else table("printers", ["Printer", "Jobs", "Printed pages", "Last activity (SLT)", ...(role === "executive" ? ["Availability"] : [])],

@@ -1,7 +1,7 @@
 const { expiresAt } = require("./print-retention");
 const { reserve, outcome } = require("./quota-accounting");
 
-async function decideJob(client, queueId, { jobId, owner, pages, sourceComputerName = null, documentName = null, reconsiderHold = false }, now = new Date()) {
+async function decideJob(client, queueId, { jobId, owner, pages, sourceComputerName = null, documentName = null, reconsiderHold = false, unsupportedFormat = false }, now = new Date()) {
   // After cleanup a retried Windows decision must not reserve quota again.
   const ticks = /-[0-9]+-([0-9]{18,19})$/.exec(jobId)?.[1];
   if (ticks) {
@@ -102,18 +102,22 @@ async function decideJob(client, queueId, { jobId, owner, pages, sourceComputerN
   if (policy) {
     decision = policy.decision;
     reason = `print_policy_${policy.id}`;
-  } else if (assignmentMatches && billingDepartment.departmentId && pages !== null) {
+  } else if (unsupportedFormat && assignmentMatches) {
+    reason = "unsupported_spool_format";
+  }
+  if (decision !== "block" && assignmentMatches && billingDepartment.departmentId && pages !== null) {
     const day = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit",
     }).format(now);
-    const quota = await reserve(client, billingDepartment.departmentId, day, pages);
-    if (quota.allowed) {
+    const checkOnly = Boolean(policy) || unsupportedFormat;
+    const quota = await reserve(client, billingDepartment.departmentId, day, pages, { checkOnly });
+    if (!quota.allowed) {
+      decision = quota.configured ? "block" : "hold";
+      reason = quota.configured ? "quota_exceeded" : "quota_not_configured";
+    } else if (!checkOnly) {
       reservedIds = quota.ids;
       decision = "allow";
       reason = "within_quota";
-    } else {
-      decision = quota.configured ? "block" : "hold";
-      reason = quota.configured ? "quota_exceeded" : "quota_not_configured";
     }
   }
 

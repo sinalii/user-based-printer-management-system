@@ -17,6 +17,9 @@ internal sealed class Setup : Form
     readonly TextBox agent = new TextBox();
     readonly TextBox token = new TextBox { UseSystemPasswordChar = true };
     readonly ComboBox printer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+#if !LOCAL_TEST
+    readonly ComboBox output = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+#endif
     readonly Panel body = new Panel();
     readonly Button next = new Button(), back = new Button();
     readonly Label title = new Label(), note = new Label(), progress = new Label();
@@ -121,7 +124,7 @@ internal sealed class Setup : Form
         back.Visible = index != 3;
         back.Text = index == 0 ? "Cancel" : "Back";
         next.Text = new[] { "Get started", "Test connection", "Install agent", "Finish" }[index];
-        title.Text = new[] { "Set up printer monitoring", "Connect to PrintPilot", "Confirm the printer", "Monitoring is active" }[index];
+        title.Text = new[] { "Set up PrintPilot", "Connect to PrintPilot", "Confirm the printer", "PrintPilot is active" }[index];
         if (index == 0)
         {
             Add(body, new Label { Text = "This PC    /    " + Environment.MachineName +
@@ -151,10 +154,13 @@ internal sealed class Setup : Form
         if (index == 2)
         {
             Add(body, new Label { Text = "Connected as " + config.agentId + " on " + Environment.MachineName +
-                "\n\nRegistered Windows queue\n" + config.printerName }, 0, 0, 510, 113);
-            Field("Windows printer on this computer", printer, 126);
+                "\nRegistered queue: " + config.printerName }, 0, 0, 510, 60);
+            Field("Registered Windows queue", printer, 66);
+#if !LOCAL_TEST
+            Field("Quota enforcement — select the private output printer", output, 136);
+#endif
             note.Text = printer.SelectedIndex < 0 ? "The registered printer was not found. Check the queue name and install the printer for this PC, then go back and test again." :
-                "The selected printer must match the dashboard assignment. Setup will start the service and wait for a healthy heartbeat.";
+                "For enforcement, register a paused holding queue on NUL: and select its separate output printer. Monitoring alone cannot block jobs.";
 #if LOCAL_TEST
             progress.Text = "Local test";
             title.Text = "Connection successful";
@@ -166,6 +172,7 @@ internal sealed class Setup : Form
         }
         if (index == 3)
         {
+            title.Text = String.IsNullOrEmpty(config.outputPrinterName) ? "Monitoring only" : "Quota enforcement configured";
             token.Clear();
             Add(body, new Label { Text = config.printerName + "\n\nThe service connected to PrintPilot and reported a healthy queue. It starts automatically with Windows." +
                 "\n\nPrint a test page and check Printers & Analytics > Observed Queue Jobs in the dashboard." }, 0, 4, 510, 211);
@@ -232,6 +239,12 @@ internal sealed class Setup : Form
                 printer.Items.Clear();
                 printer.Items.AddRange(names);
                 printer.SelectedIndex = Array.FindIndex(names, n => String.Equals(n, queue.printerName, StringComparison.OrdinalIgnoreCase));
+#if !LOCAL_TEST
+                output.Items.Clear();
+                output.Items.Add("Monitor only (no quota blocking)");
+                output.Items.AddRange(names.Where(n => !String.Equals(n, queue.printerName, StringComparison.OrdinalIgnoreCase)).ToArray());
+                output.SelectedIndex = -1;
+#endif
                 ShowPage(2);
             }
 #if !LOCAL_TEST
@@ -239,9 +252,16 @@ internal sealed class Setup : Form
             {
                 if (!String.Equals(printer.SelectedItem as string, config.printerName, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Select the registered Windows queue or update its name in PrintPilot and test again.");
+                if (output.SelectedIndex < 0)
+                    throw new InvalidOperationException("Choose a private output printer or explicitly select monitoring only.");
+                config.outputPrinterName = output.SelectedIndex == 0 ? null : (string)output.SelectedItem;
+                config.spoolDirectory = config.outputPrinterName == null ? null :
+                    Path.Combine(Environment.SystemDirectory, "spool", "PRINTERS");
                 note.Text = "Installing the Windows service and checking its first heartbeat...";
                 await Task.Run(() => {
                     PrintSpoolerMonitor.Read(config.printerName);
+                    if (config.outputPrinterName != null)
+                        PrintSpoolerMonitor.ValidateHoldingQueues(config.printerName, config.outputPrinterName);
                     new Package(config.agentId).Install(config, secret);
                 });
                 ShowPage(3);

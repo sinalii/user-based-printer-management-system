@@ -64,7 +64,7 @@ async function run() {
     try {
       const { employees, computers } = await readSnapshot();
       const { total, mapped, inserted, updated, deactivated } = await syncDirectory(employees, undefined, computers, id);
-      console.log(`Synced ${total} AD identities: ${inserted} new, ${updated} updated, ${deactivated} deactivated, ${mapped} mapped to departments.`);
+      console.log(`Synced ${total} AD identities: ${inserted} new, ${updated} updated, ${deactivated} deactivated, ${mapped} with new PC assignments.`);
       console.log(`Evaluated ${computers.length} AD computers for workstation assignments.`);
     } catch (error) {
       await client.query(
@@ -81,8 +81,8 @@ async function run() {
 function nextDailyRun(now) {
   const [hour, minute, second] = clock.format(now).split(":").map(Number);
   const elapsedToday = ((hour * 60 + minute) * 60 + second) * 1000 + now % 1000;
-  const untilOne = 60 * 60_000 - elapsedToday;
-  return now + (untilOne > 0 ? untilOne : untilOne + dayMs);
+  const untilTen = 10 * 60 * 60_000 - elapsedToday;
+  return now + (untilTen > 0 ? untilTen : untilTen + dayMs);
 }
 
 async function runWithRetries(signal, nextScheduledRun) {
@@ -106,6 +106,7 @@ async function readSchedule() {
     await client.connect();
     const { rows: [settings] } = await client.query(
       `SELECT "directorySyncEnabled" AS enabled, "directorySyncIntervalMinutes" AS interval,
+         (SELECT max("startedAt") FROM "DirectorySyncRun" WHERE status = 'succeeded') AS latest,
          EXISTS (SELECT 1 FROM "DirectorySyncRun" WHERE status = 'queued') AS queued
        FROM "SystemSetting" WHERE id = 1`,
     );
@@ -115,8 +116,7 @@ async function readSchedule() {
   }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
+async function main(args = []) {
   if (args.length > 1 || (args.length && args[0] !== "--once")) {
     throw new Error("Usage: node src/ad-sync-service.js [--once]");
   }
@@ -129,8 +129,10 @@ async function main() {
   }
 
   const shutdown = new AbortController();
-  process.on("SIGINT", () => shutdown.abort());
-  process.on("SIGTERM", () => shutdown.abort());
+  if (require.main === module) {
+    process.on("SIGINT", () => shutdown.abort());
+    process.on("SIGTERM", () => shutdown.abort());
+  }
   const { signal } = shutdown;
   console.log(`AD sync service started. Configured schedules use ${scheduleTimeZone}.`);
   try {
@@ -147,7 +149,10 @@ async function main() {
         const key = schedule.enabled ? schedule.interval ?? "daily" : "disabled";
         const nextRun = () => !schedule.enabled ? Infinity
           : schedule.interval ? Date.now() + schedule.interval * 60_000 : nextDailyRun(Date.now());
-        if (key !== lastSchedule) scheduledRun = nextRun();
+        if (key !== lastSchedule) {
+          scheduledRun = nextRun();
+          if (key === "daily" && shouldCatchUp(now, schedule.latest)) scheduledRun = now;
+        }
         lastSchedule = key;
         if (schedule.queued || (schedule.enabled && (startupPending || now >= scheduledRun))) {
           startupPending = false;
@@ -163,7 +168,14 @@ async function main() {
   }
 }
 
-main().catch((error) => {
+function shouldCatchUp(now, latest) {
+  const today = nextDailyRun(now) - dayMs;
+  return now - today < 14 * 60 * 60_000 && (!latest || latest < today);
+}
+
+module.exports = { main, nextDailyRun, shouldCatchUp };
+
+if (require.main === module) main(process.argv.slice(2)).catch((error) => {
   console.error(`Directory sync failed: ${describeError(error)}`);
   process.exitCode = 1;
 });

@@ -40,7 +40,7 @@ function createEmployeeActivity() {
       offset = start;
       table("employee-log-jobs", ["Date & Time (SLT)", "Employee", "Printer", "Document", "Department", "Job pages", "Printed", "Decision", "Details"],
         result.jobs.map(job => [displayDate(job.createdAt), job.employeeName || job.owner, job.printer, job.documentName, job.departmentName,
-          job.pages, job.printedPages ?? "Unconfirmed", badge(job.decision, decisionLabel[job.decision]), jobDetailsButton(job, { iconOnly: true })]),
+          job.pages, printedPageLabel(job), jobDecisionBadge(job), jobDetailsButton(job, { iconOnly: true })]),
         "No jobs recorded for this period.");
       text("employee-log-page", "Page " + (1 + offset / portalConfig.adminPageSize));
       prev.disabled = !offset;

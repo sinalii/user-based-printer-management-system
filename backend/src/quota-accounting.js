@@ -11,9 +11,16 @@ async function lockPlans(db, departmentId, day) {
   return rows.map(row => row.id);
 }
 
-async function reserve(db, departmentId, day, pages) {
+async function reserve(db, departmentId, day, pages, { checkOnly = false } = {}) {
   const ids = await lockPlans(db, departmentId, day);
   if (!ids.length) return { configured: false };
+  // A held job must still respect quota limits, without tying up available pages.
+  if (checkOnly) {
+    const { rows: [plan] } = await db.query(`
+      SELECT bool_and(allocated-used-reserved >= $2::int) AS fits
+      FROM "DepartmentQuota" WHERE id=ANY($1::int[])`, [ids, pages]);
+    return { configured: true, allowed: plan.fits, ids: [] };
+  }
   const { rowCount } = await db.query(`
     UPDATE "DepartmentQuota" SET reserved=reserved+$2::int
     WHERE id=ANY($1::int[]) AND NOT EXISTS (
@@ -36,9 +43,9 @@ async function settleObservation(db, agentId, windowsJobId, submittedAt, status,
   const spool = [agentId, windowsJobId, submittedAt];
   // Observations and authorizations serialize on the same row.
   const { rows: [job] } = await db.query(`
-    SELECT "queueId","jobId","printedPages",pages,"quotaIds" FROM "PrintJob"
+    SELECT "queueId","jobId","printedPages",pages,"quotaIds",decision FROM "PrintJob"
     WHERE "agentId"=$1 AND "windowsJobId"=$2 AND "submittedAt"=$3 FOR UPDATE`, spool);
-  if (!job || job.printedPages != null) return;
+  if (!job || job.printedPages != null || job.decision === "block") return;
   const key = [job.queueId, job.jobId];
   let ids = job.quotaIds;
   const release = ids.length ? job.pages : 0;

@@ -49,8 +49,8 @@ function registerAgents(app, pool) {
   });
 
   app.post("/api/agents/:agentId/decision", async (req, res) => {
-    const { queueId, jobId, owner, pages = null, sourceComputerName = null, documentName = null } = req.body;
-    if (!validJobMetadata({ jobId, owner, pages, sourceComputerName, documentName }))
+    const { queueId, jobId, owner, pages = null, sourceComputerName = null, documentName = null, unsupportedFormat = false } = req.body;
+    if (typeof unsupportedFormat !== "boolean" || !validJobMetadata({ jobId, owner, pages, sourceComputerName, documentName }))
       return res.status(400).json({ error: "Invalid job metadata." });
 
     const client = await pool.connect();
@@ -58,7 +58,7 @@ function registerAgents(app, pool) {
       await client.query("BEGIN");
       const job = await decideJob(client, queueId, {
         jobId, owner: owner.trim(), pages, sourceComputerName: sourceComputerName?.trim() || null,
-        documentName, reconsiderHold: true,
+        documentName, reconsiderHold: true, unsupportedFormat,
       });
       await client.query("COMMIT");
       if (!job) return res.status(409).json({ error: "Job ID already used with different metadata." });

@@ -131,6 +131,43 @@ test("only confirmed pages settle once across overlapping plans", async t => {
     { jobId: key(3), owner: "alex", pages: 4 }, new Date("2027-02-01"));
   assert.equal(expired.reason, "job_expired");
   assert.equal((await db.query('SELECT * FROM "PrintJob"')).rows.length,0);
+
+  // Five pages remain on the daily plan. Use the agent's real decision and history paths.
+  await db.exec(`
+    UPDATE "DepartmentQuota" SET used=5;
+    ALTER TABLE "EmployeePrintRoster" ADD COLUMN department text;
+    INSERT INTO "EmployeePrintRoster" VALUES ('alex','alex@example.org',1,'IT');
+    CREATE TABLE "Employee"(username text,email text);
+    INSERT INTO "Employee" VALUES ('alex','alex@example.org');
+    CREATE TABLE "EmployeePcAssignment"("computerName" text,email text,department text);
+    INSERT INTO "EmployeePcAssignment" VALUES ('PC1','alex@example.org','IT');
+    CREATE VIEW "DepartmentLookup" AS SELECT * FROM "Department";
+    CREATE TABLE "PrintPolicy"(id int,enabled boolean,"maxPages" int,decision text);
+  `);
+  const decide = (n, pages, unsupportedFormat = false) => require("../src/print-jobs").decideJob(client, "q", {
+    jobId: key(n), owner: "alex", sourceComputerName: "PC1", documentName: "test",
+    pages, unsupportedFormat, reconsiderHold: true,
+  }, new Date("2026-12-16"));
+  await observe(5, "Paused", 10, 1);
+  assert.equal((await decide(5, 10)).decision, "block");
+  assert.equal((await decide(5, 10)).reason, "quota_exceeded");
+  await observe(5, "Deleted", 10, 2);
+  await observe(5, "Printed", 10, 3);
+  assert.deepEqual((await db.query(`SELECT decision,reason,pages,"printedPages" FROM ${printDecisions} j
+    WHERE "jobId"=$1`, [key(5)])).rows, [
+    { decision: "block", reason: "quota_exceeded", pages: 10, printedPages: null },
+  ]);
+  assert.equal((await decide(6, 10, true)).decision, "block");
+  assert.equal((await decide(7, 4, true)).decision, "hold");
+  assert.equal((await decide(8, null)).decision, "hold");
+  await db.exec(`INSERT INTO "PrintPolicy" VALUES (1,true,3,'hold')`);
+  assert.equal((await decide(9, 10)).decision, "block");
+  assert.equal((await decide(10, 4)).decision, "hold");
+  await db.exec('DELETE FROM "PrintPolicy"');
+  await check(5,0);
+  assert.equal((await decide(11, 5)).decision, "allow");
+  assert.equal((await decide(12, 1)).decision, "block");
+  await check(5,5);
 });
 
 test("approved retries require a current assignment and never reserve again", async () => {

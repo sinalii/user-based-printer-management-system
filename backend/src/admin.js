@@ -1,4 +1,5 @@
 const { roleIds } = require("./roles");
+const { printerHealth } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
 const { printHistory } = require("./print-history");
 const { budgetQuotaSql } = require("./budget-quota");
@@ -34,8 +35,7 @@ function registerAdmin(app, pool) {
         COALESCE(sum("printedPages"), 0) AS pages FROM ${printHistory} j`) : empty,
       printerInventory ? pool.query(`SELECT q.id, q.name, q."departmentId",
         (SELECT count(*) FROM "WindowsAgent" a WHERE a."queueId" = q.id) AS agents,
-        EXISTS (SELECT 1 FROM "WindowsAgent" a WHERE a."queueId" = q.id
-          AND a."lastSeen" >= now() - interval '90 seconds' AND a."queueHealthy") AS healthy,
+        ${printerHealth},
         count(j."jobId") AS jobs,
         COALESCE(sum(j."printedPages"), 0) AS pages,
         COALESCE(sum(j."printedPages") FILTER (WHERE (j."createdAt" AT TIME ZONE 'Asia/Colombo')::date BETWEEN

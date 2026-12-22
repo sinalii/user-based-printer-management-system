@@ -1,8 +1,8 @@
 # AD sync Windows service
 
-The Node.js worker runs independently of the PrintPilot API. It imports enabled employees and computers from the full Guston directory, uses the existing department OU map, and records results in PostgreSQL.
+The Windows API starts the worker automatically. Set AD_SYNC_EMBEDDED=false in backend/.env when using the standalone service below. Build the reader with ad-sync\build.cmd before starting either mode. Imports add employees with unique email addresses and missing PC assignments. Existing records are preserved. It imports enabled employees and computers from the full Guston directory, uses the existing department OU map, and records results in PostgreSQL.
 
-- The scheduled sync runs daily at **1:00 AM Sri Lanka time** (`Asia/Colombo`).
+- The scheduled sync runs daily at **10:00 AM Sri Lanka time** (`Asia/Colombo`).
 - To run an additional sync on each service start, set `AD_SYNC_ON_STARTUP=true` in `backend/.env` and restart the service. The default is `false`.
 - The worker logs failures and retries scheduled and startup syncs up to twice, waiting five minutes between attempts. Retries yield to the next daily run.
 

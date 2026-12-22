@@ -71,6 +71,35 @@ test("analytics retains inventory order and includes departments without jobs", 
   assert.deepEqual([...summary.departmentTotals[1]], ["Sales", "0"]);
 });
 
+test("manager badges and admin overview distinguish agent and queue states", () => {
+  const app = portal();
+  app.badge = (_, label) => label;
+  const printers = [
+    { healthy: true, online: true }, { everConnected: true, online: false },
+    { online: true, healthy: false }, { everConnected: false }, { agents: "0" },
+  ];
+  assert.deepEqual(printers.map(app.printerBadge),
+    ["Available", "Agent disconnected", "Printer error", "Never connected", "Unmonitored"]);
+  app.adminData = { analytics: {} };
+  app.dashboard = { role: "admin", permissions: [] };
+  for (const name of ["renderOverviewHeader", "renderQuotaUtilization", "renderPrintVolume",
+    "renderTodayMetrics", "renderOperationalInsights", "renderRecentAudit", "renderDailyUsage"]) app[name] = () => {};
+  app.renderQueueHealth = ({ counts, attention }) => {
+    assert.deepEqual({ ...counts }, { available: 1, disconnected: 1, error: 1, never: 1, unmonitored: 1 });
+    assert.equal(attention, 3);
+  };
+  app.renderAdminOverview(printers, 0);
+});
+
+test("quota blocks show a reason and zero printed pages", () => {
+  const app = portal();
+  app.badge = (state, label) => [state, label];
+  const job = { decision: "block", reason: "quota_exceeded", pages: 10, printedPages: null };
+  assert.deepEqual(app.jobDecisionBadge(job), ["block", "Blocked (quota exceeded)"]);
+  assert.equal(app.printedPageLabel(job), 0);
+  assert.equal(app.printedPageLabel({ decision: "allow" }), "Unconfirmed");
+});
+
 test("manager printers show availability and last use in Sri Lanka time", () => {
   const app = portal();
   let headers, rows;

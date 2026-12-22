@@ -70,6 +70,11 @@ test("directory identities own onboarding codes independently of PMS accounts", 
   await routes.code({body},res);
   assert.equal(status,202);
   assert.match(otp,/^\d{6}$/);
+  const additions = () => applySnapshot(db, [bob], [], undefined, true);
+  assert.equal((await additions()).inserted, 1);
+  assert.equal((await additions()).inserted, 0);
+  assert.equal((await db.query('SELECT * FROM "Employee"')).rows.length, 2);
+  assert.equal((await db.query('SELECT * FROM "EmployeePcAssignment"')).rows.length, 1);
   await applySnapshot(db,[alice,{...bob, site:"Ulapane"}],pcs);
   assert.deepEqual((await assigned()).map(row => row.name).sort(), ["Avissawella.IT","Ulapane.IT"]);
   assert.equal((await db.query('SELECT * FROM "Employee"')).rows.length,2);
@@ -95,3 +100,13 @@ test("directory identities own onboarding codes independently of PMS accounts", 
   assert.deepEqual((await db.query('SELECT email FROM "Employee"')).rows,[]);
 });
 
+
+test("daily AD sync runs at 10 in Colombo and catches up after restart", () => {
+  const { nextDailyRun, shouldCatchUp } = require("../src/ad-sync-service");
+  const ten = Date.parse("2026-12-22T10:00:00+05:30");
+  assert.equal(nextDailyRun(ten - 1), ten);
+  assert.equal(nextDailyRun(ten), ten + 86400000);
+  assert.equal(shouldCatchUp(ten - 1, null), false);
+  assert.equal(shouldCatchUp(ten, null), true);
+  assert.equal(shouldCatchUp(ten + 1000, new Date(ten)), false);
+});

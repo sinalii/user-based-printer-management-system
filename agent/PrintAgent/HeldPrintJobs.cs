@@ -13,9 +13,23 @@ internal sealed class HeldPrintJobs
     private readonly Action<string> log;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer();
     private readonly Dictionary<string, DateTime> retry = new Dictionary<string, DateTime>();
+    private readonly Action<string, string> validate;
+    private readonly Func<string, List<QueueJob>> read;
+    private readonly Action<string, uint> delete;
+    private readonly Action<string, string, Stream> forward;
 
     public HeldPrintJobs(AgentConfig config, string directory, Action<string> log)
+        : this(config, directory, log, PrintSpoolerMonitor.ValidateHoldingQueues,
+            PrintSpoolerMonitor.Read, PrintSpoolerMonitor.DeleteHeldJob, PrintSpoolerMonitor.ForwardRaw) {}
+
+    internal HeldPrintJobs(AgentConfig config, string directory, Action<string> log,
+        Action<string, string> validate, Func<string, List<QueueJob>> read,
+        Action<string, uint> delete, Action<string, string, Stream> forward)
     {
+        this.validate = validate;
+        this.read = read;
+        this.delete = delete;
+        this.forward = forward;
         this.config = config;
         this.log = log;
         state = Path.Combine(directory, "dispatch");
@@ -27,7 +41,7 @@ internal sealed class HeldPrintJobs
     {
         try
         {
-            PrintSpoolerMonitor.ValidateHoldingQueues(config.printerName, config.outputPrinterName);
+            validate(config.printerName, config.outputPrinterName);
         }
         catch (Exception error)
         {
@@ -77,9 +91,12 @@ internal sealed class HeldPrintJobs
             return;
         }
 
-        if (!string.Equals(job.DataType, "RAW", StringComparison.OrdinalIgnoreCase))
+        bool unsupported = !string.Equals(job.DataType, "RAW", StringComparison.OrdinalIgnoreCase);
+        if (unsupported || !job.Pages.HasValue)
         {
-            log("Job " + id + " remains held because its spool format is not RAW.");
+            // Report a hold or quota rejection even when the spool cannot be forwarded.
+            if (StillReady(job) && Decide(job, id, unsupported, client, stop) == "block")
+                DeleteIfPresent(job);
             return;
         }
 
@@ -90,25 +107,17 @@ internal sealed class HeldPrintJobs
             if (data.Length == 0 || data.Length != job.Size || !StillReady(job))
                 return;
 
-            var response = client.RequestDecision(json.Serialize(new
-            {
-                computerName = Environment.MachineName, config.queueId, jobId = id,
-                owner = job.Owner, sourceComputerName = job.SourceComputerName,
-                documentName = job.DocumentName, pages = job.Pages
-            }), stop);
-            var reply = json.Deserialize<Dictionary<string, string>>(response);
-            if (!reply.TryGetValue("decision", out decision))
-                return;
+            decision = Decide(job, id, false, client, stop);
             if (decision == "allow" && !stop.IsCancellationRequested && StillReady(job))
             {
-                PrintSpoolerMonitor.ValidateHoldingQueues(config.printerName, config.outputPrinterName);
+                validate(config.printerName, config.outputPrinterName);
                 // An interrupted submission has an unknown outcome. Never resend it automatically.
                 using (var marker = new FileStream(started, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     marker.WriteByte(1);
                     marker.Flush(true);
                 }
-                PrintSpoolerMonitor.ForwardRaw(config.outputPrinterName, job.DocumentName, data);
+                forward(config.outputPrinterName, job.DocumentName, data);
                 File.Move(started, sent);
             }
         }
@@ -119,9 +128,22 @@ internal sealed class HeldPrintJobs
         }
     }
 
+    private string Decide(QueueJob job, string id, bool unsupportedFormat, ApiClient client, CancellationToken stop)
+    {
+        var response = client.RequestDecision(json.Serialize(new
+        {
+            computerName = Environment.MachineName, config.queueId, jobId = id,
+            owner = job.Owner, sourceComputerName = job.SourceComputerName,
+            documentName = job.DocumentName, pages = job.Pages, unsupportedFormat
+        }), stop);
+        string decision;
+        var reply = json.Deserialize<Dictionary<string, string>>(response);
+        return reply.TryGetValue("decision", out decision) ? decision : "hold";
+    }
+
     private bool StillReady(QueueJob job)
     {
-        return PrintSpoolerMonitor.Read(config.printerName).Any(current => current.Id == job.Id &&
+        return read(config.printerName).Any(current => current.Id == job.Id &&
             current.Submitted == job.Submitted && current.Ready && current.Size == job.Size &&
             current.Pages == job.Pages && current.DataType == job.DataType && current.Owner == job.Owner &&
             current.SourceComputerName == job.SourceComputerName && current.DocumentName == job.DocumentName);
@@ -130,7 +152,7 @@ internal sealed class HeldPrintJobs
     private void DeleteIfPresent(QueueJob job)
     {
         if (StillReady(job))
-            PrintSpoolerMonitor.DeleteHeldJob(config.printerName, job.Id);
+            delete(config.printerName, job.Id);
     }
 
     private bool CanRetry(string key)
