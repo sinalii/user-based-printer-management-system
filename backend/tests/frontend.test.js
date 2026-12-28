@@ -112,11 +112,12 @@ test("admin site chart separates matching department names and handles zero conf
     document: { getElementById: () => host }, clearTimeout() {} });
   app.renderOverviewHeader = () => {};
   const printers = [
-    { departmentId: 0, name: "<Office>", printedThisMonth: 3 },
+    { departmentId: 0, name: "<Office>", pages: 120, printedLast30: 42, printedThisMonth: 3 },
     { departmentId: 0, name: "Desk", printedThisMonth: 1 },
     { departmentId: 1, name: "Other", printedThisMonth: 6 },
   ];
   app.renderAdminOverview(printers, 0);
+  assert.match(root.innerHTML, /Monthly print usage.*>4<.*>Pages this month</s);
   assert.match(root.innerHTML, /75%/);
   assert.match(root.innerHTML, /&lt;Office&gt;/);
   const [siteCharts, ranking] = root.innerHTML.split("<h2>Print usage by printer</h2>");
@@ -239,6 +240,9 @@ test("portal starts with the declared HTML controls and routes password changes"
   const control = () => ({ value: "", addEventListener() {}, reset() {}, replaceChildren() {} });
   const nodes = new Map(Array.from(read("index.html").matchAll(/ id="([^"]+)"/g), match => [match[1], control()]));
   Object.assign(nodes.get("notifications-button"), { dataset: {}, setAttribute() {} });
+  for (const id of ["signup", "login"]) {
+    nodes.get(id).elements = { siteId: control(), departmentId: control() };
+  }
   nodes.get("department-form").elements = { siteId: control() };
   nodes.get("printer-form").elements = { siteId: control(), departmentId: control() };
   nodes.get("quota-form").elements = {
@@ -270,6 +274,16 @@ test("portal starts with the declared HTML controls and routes password changes"
   assert.equal(nodes.get("login").hidden, true);
   app.showAccess();
   assert.equal(nodes.get("login").hidden, false);
+  assert.equal(nodes.get("signup-prompt").hidden, false);
+  assert.doesNotMatch(read("index.html").split('<form id="login">')[1].split("</form>")[0], /<select/);
+  app.location.hash = "#employee";
+  app.route();
+  assert.equal(nodes.get("signup").hidden, false);
+  assert.equal(nodes.get("signup-prompt").hidden, true);
+  assert.equal(nodes.get("auth-title").textContent, "Sign up");
+  app.location.hash = "#signup";
+  app.route();
+  assert.equal(nodes.get("auth-title").textContent, "Sign up");
 });
 
 test("print contribution opens that employee's monthly job history", async () => {
@@ -362,7 +376,7 @@ test("opening notifications clears seen counts but keeps newly arrived notificat
 
 test("account status preserves the priority of disabled and pending states", () => {
   const app = portal();
-  const account = { accountEnabled: true, isSignupPending: true, needsEmployeeVerification: true };
+  const account = { accountEnabled: true, isSignupPending: true, needsEmployeeSignup: true };
   assert.equal(app.portalAccountStatus(account), "Pending approval");
   assert.equal(app.portalAccountStatus({ ...account, accountEnabled: false }), "Disabled");
 });
@@ -457,6 +471,36 @@ test("admin insights show actionable counts, valid destinations and empty states
   assert.equal(items[0].textContent, "No current operational alerts.");
   app.renderAdminOverview([], 0);
   assert.equal(items[0].textContent, "Register a printer to begin monitoring.");
+});
+
+test("quota page refreshes confirmed usage and ignores late responses after navigation", async () => {
+  const control = { value: "monthly", addEventListener() {} };
+  control.elements = { periodType: control, startDate: control, autoRenew: control };
+  const dashboard = { permissions: ["quotas.manage"], quotas: [] };
+  let next, resolve, displayed;
+  const app = portal({
+    dashboard, document: { hidden: false, getElementById: () => control },
+    setTimeout(fn, ms) { assert.equal(ms, 15000); next = fn; },
+    clearTimeout() { next = null; },
+  });
+  app.submit = app.metrics = app.text = app.badge = () => {};
+  app.element = () => control;
+  app.quotaUsageBar = q => q.used;
+  app.table = (_, headings, rows) => { displayed = rows[0][5]; };
+  app.request = () => new Promise(done => { resolve = done; });
+  const editor = app.createQuotaEditor();
+  editor.monitor(true);
+  const plan = { department: "Finance", periodType: "monthly", period: "2026-12",
+    startDate: "2026-12-01", endDate: "2026-12-31", allocated: 1000, used: 22 };
+  resolve([plan]);
+  await new Promise(setImmediate);
+  assert.equal(displayed, 22);
+  const pending = next();
+  editor.monitor(false);
+  resolve([{ ...plan, used: 23 }]);
+  await pending;
+  assert.equal(displayed, 22);
+  assert.equal(next, null);
 });
 
 test("active queue refreshes visible jobs and stops on navigation", async () => {

@@ -2,7 +2,7 @@ function portalAccountStatus(account) {
   if (!account.accountEnabled) return "Disabled";
   if (account.workEmail && !account.rosterActive) return "No matched assignment";
   if (account.isSignupPending) return "Pending approval";
-  if (account.needsEmployeeVerification && (!account.role || account.role === "employee")) return "Awaiting email verification";
+  if (account.needsEmployeeSignup && (!account.role || account.role === "employee")) return "Awaiting employee signup";
   if (account.needsTemporaryPassword && account.workEmail) return "Password change pending";
   return account.role ? "Active" : "No role assigned";
 }
@@ -17,7 +17,7 @@ function createPortalAccounts() {
   function eligibleForAdmin(account) {
     return account.role && account.role !== "admin" && account.username !== dashboard.username &&
       account.workEmail && account.accountEnabled && account.rosterActive && !account.isSignupPending &&
-      !account.needsTemporaryPassword && !account.needsEmployeeVerification;
+      !account.needsTemporaryPassword && !account.needsEmployeeSignup;
   }
 
   function toggleManagerDepartments() {
@@ -48,7 +48,7 @@ function createPortalAccounts() {
     form.elements.departmentId.disabled = administrator;
     form.elements.departmentId.closest("label").hidden = administrator;
     form.elements.departmentId.required = manager;
-    text("portal-department-label", manager ? "Managed department" : "Fallback department");
+    text("portal-department-label", manager ? "Managed department" : "Assigned department");
     form.elements.departmentId.options[0].text = manager ? "Select department" : "Use roster department";
   }
 
@@ -258,7 +258,7 @@ function createPortalAccounts() {
     editingPortalUser = null;
     await load();
     text("status", body.adminChange === "grant" ? "Administrator access granted. The user can sign in with their existing login." :
-      body.adminChange === "revoke" ? "Administrator access revoked." : credentials?.employeeVerification ? "Employee account added. They can now verify their work email." : "User access saved.");
+      body.adminChange === "revoke" ? "Administrator access revoked." : credentials?.employeeSignup ? "Employee account added. Ask them to sign up with their work email for approval." : "User access saved.");
   });
 
   function reset() {

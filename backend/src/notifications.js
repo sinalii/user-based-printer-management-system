@@ -1,6 +1,5 @@
 const { createHash } = require("node:crypto");
-const { roleIds } = require("./roles");
-const { has } = require("./access-control");
+const { has, pendingAccess } = require("./access-control");
 
 const { quotaUsage } = require("./print-history");
 
@@ -35,9 +34,8 @@ async function notifications(pool, user) {
     const { rows: [row] } = await pool.query(
       `SELECT count(*)::int AS total, (SELECT max("accessRequestedAt") FROM "User") AS latest FROM "User" u
        JOIN "EmployeePrintRoster" e ON e.username = u."printUsername" AND e.email = u."workEmail"
-       WHERE u."accountEnabled" AND u."requestedDepartmentId" IS NOT NULL
-         AND (u."roleId" IS NULL OR u."roleId" = ${roleIds.employee})`);
-    if (row.total) add("manager-approvals", "Manager approvals", row.total + " pending manager requests", null, null, row.latest);
+       WHERE ${pendingAccess}`, [admin]);
+    if (row.total) add("manager-approvals", "Account approvals", row.total + (row.total === 1 ? " pending account request" : " pending account requests"), null, null, row.latest);
   }
   if ((admin) && (may("printers.view") || may("printers.manage"))) {
     const { rows } = await pool.query(

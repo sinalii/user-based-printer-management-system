@@ -67,6 +67,8 @@ function route() {
   text("heading", pages[page][0]);
   text("page-description", pages[page][1]);
   showPanels({ personalPage, pages, page, singlePage });
+  if (page === "requests" && context.canReviewAccounts) refreshAccountRequests();
+  quotaEditor.monitor(page === "quota");
   monitorActiveQueue(admin && page === "master-printers" && hasGrant(dashboard, "agents.view"));
   const reviewJobs = admin && page === "overview" && context.canSeeAllJobs;
   employeeActivity(reviewJobs && $("overview-dashboard").hidden);

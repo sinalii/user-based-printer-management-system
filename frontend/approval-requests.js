@@ -20,10 +20,11 @@ function approvalButtons(account) {
   button.type = "button";
   button.setAttribute("aria-label", "Approve " + account.username);
   button.addEventListener("click", () => run(async () => {
-      const requestReference = account.signup
+      const needsReference = account.signup && account.role === "manager";
+      const requestReference = needsReference
         ? prompt("Verify the applicant through a trusted company channel, then enter the request reference they provided.")
         : null;
-      if (account.signup ? !requestReference?.trim()
+      if (needsReference ? !requestReference?.trim()
         : !confirm("Confirm you verified this request with " + account.email + " through a trusted company channel.")) return;
       await request("/api/dashboard/account-requests/" + account.id, {
         method: "PUT", body: { identityConfirmed: true, requestReference },
@@ -82,12 +83,30 @@ function renderRequests(canReviewAccounts) {
   managerRequest.elements.departmentId.replaceChildren(new Option("Select department", ""),
     ...managerRequestDepartments.map(({ id, name }) => new Option(name, id)));
   renderQuotaRequests();
-  if (canReviewAccounts) {
-    table("account-requests", ["Username", "Work email", "Requested role", "Department", "Requested (SLT)", "Review"],
+  if (canReviewAccounts) renderAccountRequests();
+}
+
+let reviewVersion = 0;
+async function refreshAccountRequests() {
+  const session = dashboard;
+  const version = ++reviewVersion;
+  try {
+    const requests = await request("/api/dashboard/account-requests");
+    if (session !== dashboard || version !== reviewVersion) return;
+    managerSignups = requests;
+    renderAccountRequests();
+  } catch {
+    if (session === dashboard && version === reviewVersion) {
+      text("account-requests", "Could not refresh account requests. Reopen Approvals to retry.");
+    }
+  }
+}
+
+function renderAccountRequests() {
+  table("account-requests", ["Username", "Work email", "Requested role", "Department", "Requested (SLT)", "Review"],
       managerSignups.map((account) => [account.username, account.email, account.role === "manager" ? "Department Manager" : "Employee", account.department,
         displayDate(account.accessRequestedAt), approvalButtons(account)]),
-      "No account or manager access requests are awaiting approval.");
-  }
+    "No employee or manager requests are awaiting approval.");
 }
 
 function bindRequestForms() {

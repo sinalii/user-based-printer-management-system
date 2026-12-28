@@ -21,6 +21,7 @@ function renderDashboard() {
 }
 
 function showAccess(requirePasswordChange = false) {
+  quotaEditor.monitor(false);
   monitorActiveQueue(false);
   employeeActivity(false);
   overviewDashboard.reset();
@@ -95,7 +96,6 @@ bindAdminForms();
 bindAdminViews();
 quotaEditor.reset();
 window.addEventListener("hashchange", () => {
-  if (location.hash !== "#employee") access.resetEmployee();
   text("auth-status", "");
   text("status", "");
   route();

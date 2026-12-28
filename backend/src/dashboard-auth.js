@@ -1,8 +1,8 @@
 const { createHash, randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { accountAccess } = require("./access-control");
-const { registerEmployeeOnboarding } = require("./employee-onboarding");
 
+const { roleIds } = require("./roles");
 const deriveKey = promisify(scrypt);
 const sessionAge = 8 * 60 * 60 * 1000;
 const cookieName = "print_dashboard";
@@ -65,35 +65,45 @@ function createAttemptLimiter() {
   };
 }
 
-function registerDashboardAuth(app, pool, employeeOptions) {
+async function validAssignment(pool, siteId, departmentId) {
+  if (![siteId, departmentId].every(id => Number.isInteger(id) && id > 0 && id <= 2147483647)) return false;
+  const result = await pool.query('SELECT 1 FROM "SiteDepartment" WHERE id=$1 AND "siteId"=$2', [departmentId, siteId]);
+  return result.rowCount > 0;
+}
+
+function registerDashboardAuth(app, pool) {
   const limitAttempts = createAttemptLimiter();
   app.use("/api/auth", (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (req.method === "POST" && !req.is("application/json")) return res.sendStatus(415);
     next();
   });
-  registerEmployeeOnboarding(app, pool, { limitAttempts, passwordHash, validPassword }, employeeOptions);
 
   app.post("/api/auth/signup", limitAttempts, async (req, res) => {
-    const { email, password, role, departmentId = null } = req.body ?? {};
+    const { email, password, role, siteId, departmentId } = req.body ?? {};
+    const employee = role === "employee";
     if (!validUsername(email) || !/^[^@\s]+@[^@\s]+$/.test(email.trim()) || !validPassword(password) ||
-        role !== "manager" || !Number.isInteger(departmentId) || departmentId < 1 || departmentId > 2147483647) {
-      return res.status(400).json({ error: "Enter your work email, department, and a password of 8 to 64 characters for a manager account." });
+        (!employee && role !== "manager") || (employee && req.body.confirmation !== password) ||
+        !await validAssignment(pool, siteId, departmentId)) {
+      return res.status(400).json({ error: "Use your work email and matching passwords of 8 to 64 characters. Select a site and one of its departments." });
     }
     await pool.query(
       `INSERT INTO "User" ("workEmail", "printUsername", "passwordHash", "isSignupPending",
-                          "requestedDepartmentId", "accessRequestedAt")
-       SELECT e.email, e.username, $2, true, $3, now()
+                          "requestedDepartmentId", "accessRequestedAt", "isEmployeeSignup")
+       SELECT e.email, e.username, $2, true, $3, now(), $4
        FROM "EmployeePrintRoster" e WHERE e.email = $1
-         AND EXISTS (SELECT 1 FROM "Department" WHERE id = $3)
+         AND EXISTS (SELECT 1 FROM "SiteDepartment" WHERE id = $3 AND "siteId" = $5)
          AND NOT EXISTS (SELECT 1 FROM "User" u WHERE lower(u."printUsername") = e.username
-           AND (u."workEmail" IS DISTINCT FROM e.email OR u."passwordHash" <> 'rejected-signup'))
+           AND (u."workEmail" IS DISTINCT FROM e.email OR u."passwordHash" NOT IN ('rejected-signup', 'employee-signup-required')))
        ON CONFLICT ("workEmail") DO UPDATE SET
          "passwordHash" = EXCLUDED."passwordHash", "isSignupPending" = EXCLUDED."isSignupPending",
-         "requestedDepartmentId" = EXCLUDED."requestedDepartmentId", "accessRequestedAt" = now(), "accountEnabled" = true
-       WHERE "User"."passwordHash" = 'rejected-signup' AND "User"."printUsername" = EXCLUDED."printUsername"
-         AND "User"."roleId" IS NULL`,
-      [email.trim().toLowerCase(), await passwordHash(password), departmentId],
+         "requestedDepartmentId" = EXCLUDED."requestedDepartmentId", "accessRequestedAt" = now(), "accountEnabled" = true,
+         "mustChangePassword" = false, "roleId" = NULL, "isEmployeeSignup" = EXCLUDED."isEmployeeSignup"
+       WHERE "User"."printUsername" = EXCLUDED."printUsername" AND NOT "User"."isSignupPending"
+         AND (("User"."passwordHash" = 'rejected-signup' AND "User"."roleId" IS NULL)
+           OR ($4::boolean AND "User"."passwordHash" = 'employee-signup-required'
+               AND "User"."accountEnabled" AND "User"."roleId" = ${roleIds.employee}))`,
+      [email.trim().toLowerCase(), await passwordHash(password), departmentId, employee, siteId],
     ).catch((error) => {
       if (error.constraint !== "User_printUsername_key") throw error;
     });
@@ -101,14 +111,17 @@ function registerDashboardAuth(app, pool, employeeOptions) {
   });
 
   app.get("/api/auth/signup/departments", async (_req, res) => {
-    const { rows } = await pool.query('SELECT id, name FROM "SiteDepartment" ORDER BY name, id');
+    const { rows } = await pool.query(`
+      SELECT d.id, d.name, s.id AS "siteId", s.name AS site, d."localName"
+      FROM "Site" s LEFT JOIN "SiteDepartment" d ON d."siteId" = s.id
+      ORDER BY s.name, d."localName", d.id`);
     res.json(rows);
   });
 
   app.post("/api/auth/login", limitAttempts, async (req, res) => {
     const { username, password } = req.body ?? {};
     if (!validUsername(username) || typeof password !== "string" || !password || password.length > 128) {
-      return res.status(400).json({ error: "Enter your work email or portal username and password." });
+      return res.status(400).json({ error: "Enter your work email and password." });
     }
     const { rows: [user] } = await pool.query(
       `${accountAccess}
@@ -123,7 +136,8 @@ function registerDashboardAuth(app, pool, employeeOptions) {
     }
     if (user.isSignupPending) {
       return res.status(403).json({
-        error: "Your account request is awaiting administrator approval. Share request reference " + user.id + " with your administrator.",
+        error: user.isEmployeeSignup ? "Your employee signup is awaiting administrator approval." :
+          "Your account request is awaiting administrator approval. Share request reference " + user.id + " with your administrator.",
       });
     }
     if (!user.role) {

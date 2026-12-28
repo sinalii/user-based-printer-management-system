@@ -34,7 +34,7 @@ async function syncDirectory(employees, connectionString = process.env.DATABASE_
 async function applySnapshot(client, employees, inventory, runId, additionsOnly = false) {
   await client.query("BEGIN");
   try {
-    await client.query('LOCK TABLE "EmployeePcAssignment", "EmployeeOnboardingCode" IN SHARE ROW EXCLUSIVE MODE');
+    await client.query('LOCK TABLE "EmployeePcAssignment" IN SHARE ROW EXCLUSIVE MODE');
     await client.query(
       `CREATE TEMP TABLE next_pc_assignments ON COMMIT DROP AS
        WITH raw AS (
@@ -138,7 +138,6 @@ async function reconcileEmployees(client) {
     await client.query(`UPDATE "User" u SET "workEmail"=c.email FROM changed_accounts c WHERE u.id=c.id`);
     await client.query(`DELETE FROM "DashboardSession" WHERE "userId" IN (SELECT id FROM changed_accounts)`);
     await client.query('DELETE FROM "EmployeePcAssignment"');
-    // Deleting changed pairs invalidates their verification codes before any address is reused.
     await client.query(`DELETE FROM "Employee" e WHERE NOT EXISTS (
       SELECT FROM next_pc_assignments n WHERE n.username=e.username AND n.email=e.email)`);
     await client.query(`INSERT INTO "Employee" (username,email)

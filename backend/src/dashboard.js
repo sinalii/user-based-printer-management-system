@@ -1,10 +1,12 @@
+const { transaction } = require("./transaction");
+const { includeEarlierPrints } = require("./quota-accounting");
 const { roleIds } = require("./roles");
 const { printerHealth, recent } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
 const { unconfirmedJobs, adminQuotaUsage, employeeKey, printHistory, quotaUsage } = require("./print-history");
 const { notificationFeed, markRead } = require("./notification-history");
 const { sessionToken } = require("./dashboard-auth");
-const { accountAccess, has, printScope, departmentScope, scopedJobs } = require("./access-control");
+const { pendingAccess, accountAccess, has, printScope, departmentScope, scopedJobs } = require("./access-control");
 const { sendReport } = require("./reports");
 
 const personalUsageRole = (user) => ["admin", "manager"].includes(user.role);
@@ -81,13 +83,12 @@ function registerDashboard(app, pool) {
     if (!has(res.locals.dashboardUser, "managers.review")) return res.sendStatus(403);
     const { rows } = await pool.query(
       `SELECT u.id, u."printUsername" AS username, u."displayName", u."workEmail" AS email,
-              'manager'::text AS role, u."isSignupPending" AS signup,
+              CASE WHEN u."isEmployeeSignup" THEN 'employee' ELSE 'manager' END AS role, u."isSignupPending" AS signup,
               COALESCE(d.name, e.department) AS department, u."accessRequestedAt"
        FROM "User" u JOIN "EmployeePrintRoster" e ON e.username = u."printUsername" AND e.email = u."workEmail"
        LEFT JOIN "SiteDepartment" d ON d.id = u."requestedDepartmentId"
-       WHERE u."accountEnabled" AND u."requestedDepartmentId" IS NOT NULL
-         AND (u."roleId" IS NULL OR u."roleId" = ${roleIds.employee})
-       ORDER BY u."accessRequestedAt", u.id`,
+       WHERE ${pendingAccess}
+       ORDER BY u."accessRequestedAt", u.id`, [res.locals.dashboardUser.role === "admin"],
     );
     res.json(rows);
   });
@@ -102,22 +103,20 @@ function registerDashboard(app, pool) {
     }
     const { rowCount } = await pool.query(
       `WITH pending AS MATERIALIZED (
-         SELECT u.id, u."requestedDepartmentId"
+         SELECT u.id, u."requestedDepartmentId", u."isEmployeeSignup"
          FROM "User" u JOIN "EmployeePrintRoster" e ON e.username = u."printUsername" AND e.email = u."workEmail"
-         WHERE u.id = $1 AND u."accountEnabled" AND
-           u."requestedDepartmentId" IS NOT NULL
-           AND (u."isSignupPending" = false OR $2::text = u.id::text)
-           AND (u."roleId" IS NULL OR u."roleId" = ${roleIds.employee})
+         WHERE u.id = $2 AND ${pendingAccess}
+           AND (NOT u."isSignupPending" OR u."isEmployeeSignup" OR $3::text = u.id::text)
          FOR UPDATE OF u
        ), approved AS (
          UPDATE "User" u SET "departmentId" = p."requestedDepartmentId",
-           "requestedDepartmentId" = NULL, "isSignupPending" = false,
-           "roleId" = ${roleIds.manager}
+           "requestedDepartmentId" = NULL, "isSignupPending" = false, "isEmployeeSignup" = false,
+           "roleId" = CASE WHEN p."isEmployeeSignup" THEN ${roleIds.employee} ELSE ${roleIds.manager} END
          FROM pending p WHERE u.id = p.id RETURNING u.id, p."requestedDepartmentId"
        ), revoked AS (
          DELETE FROM "DashboardSession" WHERE "userId" IN (SELECT id FROM approved)
        )
-       SELECT id FROM approved`, [id, typeof req.body?.requestReference === "string" ? req.body.requestReference.trim() : null],
+       SELECT id FROM approved`, [actor.role === "admin", id, typeof req.body?.requestReference === "string" ? req.body.requestReference.trim() : null],
     );
     res.sendStatus(rowCount ? 204 : 409);
   });
@@ -127,11 +126,10 @@ function registerDashboard(app, pool) {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1 || id > 2147483647) return res.sendStatus(400);
     const result = await pool.query(
-      `UPDATE "User" u SET "requestedDepartmentId" = NULL, "isSignupPending" = false,
+      `UPDATE "User" u SET "requestedDepartmentId" = NULL, "isSignupPending" = false, "isEmployeeSignup" = false,
          "accountEnabled" = CASE WHEN u."isSignupPending" THEN false ELSE u."accountEnabled" END,
          "passwordHash" = CASE WHEN u."isSignupPending" THEN 'rejected-signup' ELSE u."passwordHash" END
-       WHERE u.id = $1 AND u."accountEnabled" AND u."requestedDepartmentId" IS NOT NULL
-         AND (u."roleId" IS NULL OR u."roleId" = ${roleIds.employee})`, [id],
+       WHERE u.id = $2 AND ${pendingAccess}`, [res.locals.dashboardUser.role === "admin", id],
     );
     res.sendStatus(result.rowCount ? 204 : 409);
   });
@@ -179,13 +177,38 @@ function registerDashboard(app, pool) {
     return sendReport(res, "print-usage", result, req.query.format);
   });
 
+  function readQuotas(user) {
+    const scope = departmentScope(user);
+    const showObservations = user.role === "admin" && has(user, "printjobs.view_all");
+    return (has(user, "quotas.view") || has(user, "quotas.history.view") || has(user, "quotas.manage")) ? pool.query(
+        `SELECT d.id AS "departmentId", d.name AS department, q.id AS "quotaId", q."periodType", q.period, q."recurringAllowance",
+                to_char(q."startDate", 'YYYY-MM-DD') AS "startDate",
+                to_char(q."endDate", 'YYYY-MM-DD') AS "endDate", q.allocated, q.used,
+                q.reserved${showObservations ? ', q."observedPages"' : ''}
+         FROM ${showObservations ? adminQuotaUsage : quotaUsage} q JOIN "SiteDepartment" d ON d.id = q."departmentId"
+         WHERE ($1::int[] IS NULL OR q."departmentId" = ANY($1))
+           AND CASE WHEN q."endDate" < (now() AT TIME ZONE 'Asia/Colombo')::date
+                    THEN $3::boolean ELSE $2::boolean END
+         ORDER BY q.period DESC, d.name`,
+        [has(user, "quotas.manage") ? null : scope,
+          has(user, "quotas.view") || has(user, "quotas.manage"),
+          has(user, "quotas.history.view") || has(user, "quotas.manage")],
+      ) : { rows: [] };
+  }
+
+  app.get("/api/dashboard/quotas", async (_req, res) => {
+    const user = res.locals.dashboardUser;
+    if (!has(user, "quotas.manage")) return res.sendStatus(403);
+    await renewQuotas(pool);
+    res.json((await readQuotas(user)).rows);
+  });
+
   app.get("/api/dashboard", async (_req, res) => {
     await renewQuotas(pool);
     const user = res.locals.dashboardUser;
     const { username, role, permissions } = user;
     const scope = departmentScope(user);
     const jobParams = printScope(user);
-    const showObservations = role === "admin" && has(user, "printjobs.view_all");
     const managedDepartmentId = role === "employee" ? user.homeDepartmentId : user.departmentId;
     const reporting = ["reports.view_all", "reports.view_department", "reports.view_own"].some((permission) => has(user, permission));
     const reportParams = printScope(user, "reports");
@@ -207,20 +230,7 @@ function registerDashboard(app, pool) {
          ORDER BY j."createdAt" DESC, j."queueId", j."jobId" LIMIT 100`,
         jobParams,
       ),
-      (has(user, "quotas.view") || has(user, "quotas.history.view") || has(user, "quotas.manage")) ? pool.query(
-        `SELECT d.id AS "departmentId", d.name AS department, q.id AS "quotaId", q."periodType", q.period, q."recurringAllowance",
-                to_char(q."startDate", 'YYYY-MM-DD') AS "startDate",
-                to_char(q."endDate", 'YYYY-MM-DD') AS "endDate", q.allocated, q.used,
-                q.reserved${showObservations ? ', q."observedPages"' : ''}
-         FROM ${showObservations ? adminQuotaUsage : quotaUsage} q JOIN "SiteDepartment" d ON d.id = q."departmentId"
-         WHERE ($1::int[] IS NULL OR q."departmentId" = ANY($1))
-           AND CASE WHEN q."endDate" < (now() AT TIME ZONE 'Asia/Colombo')::date
-                    THEN $3::boolean ELSE $2::boolean END
-         ORDER BY q.period DESC, d.name`,
-        [has(user, "quotas.manage") ? null : scope,
-          has(user, "quotas.view") || has(user, "quotas.manage"),
-          has(user, "quotas.history.view") || has(user, "quotas.manage")],
-      ) : { rows: [] },
+      readQuotas(user),
       has(user, "departments.view") ? pool.query(
         'SELECT id, name FROM "SiteDepartment" WHERE ($1::int[] IS NULL OR id = ANY($1)) ORDER BY name', [scope],
       ) : { rows: [] },
@@ -483,19 +493,26 @@ function registerDashboard(app, pool) {
       WHERE "departmentId"=$1 AND quota_label("periodType","startDate")=$2`;
     let result;
     try {
-      result = await pool.query(
-        `WITH saved AS (
-           ${writePlan} RETURNING id,"periodType",allocated,"startDate","endDate",used,reserved
-         )
-         SELECT s.id AS "quotaId", s."periodType", quota_label(s."periodType",s."startDate") AS period,
-                s.allocated, s.used::double precision AS used,
-                s.reserved::double precision AS reserved,
-                to_char(s."startDate", 'YYYY-MM-DD') AS "startDate",
-                to_char(s."endDate", 'YYYY-MM-DD') AS "endDate"
-         FROM saved s`,
-        [departmentId, creating ? periodType : period, allocated, endDate ?? null, start,
-          creating ? repeat : renewal ?? null],
-      );
+      result = await transaction(pool, async client => {
+        const saved = await client.query(
+          `WITH saved AS (
+             ${writePlan} RETURNING id,"periodType",allocated,"startDate","endDate",used,reserved
+           )
+           SELECT s.id AS "quotaId", s."periodType", quota_label(s."periodType",s."startDate") AS period,
+                  s.allocated, s.used::double precision AS used,
+                  s.reserved::double precision AS reserved,
+                  to_char(s."startDate", 'YYYY-MM-DD') AS "startDate",
+                  to_char(s."endDate", 'YYYY-MM-DD') AS "endDate"
+           FROM saved s`,
+          [departmentId, creating ? periodType : period, allocated, endDate ?? null, start,
+            creating ? repeat : renewal ?? null],
+        );
+        if (creating && saved.rowCount) {
+          const plan = saved.rows[0];
+          plan.used = await includeEarlierPrints(client, plan.quotaId) ?? plan.used;
+        }
+        return saved;
+      });
     } catch (error) {
       if (error.constraint === "DepartmentQuota_renewal")
         return res.status(400).json({ error: "Repeating plans must end at the period boundary." });

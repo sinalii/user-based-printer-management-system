@@ -1,9 +1,10 @@
-const { roleSql, permissionSql } = require("./roles");
+const { roleIds, roleSql, permissionSql } = require("./roles");
 const accountAccess = `
   SELECT u.id, u."printUsername" AS username, u."displayName", u."accountEnabled", u."passwordHash", u."workEmail", u."printUsername", u."requestedDepartmentId",
-         u."mustChangePassword", u."isSignupPending", u."departmentId",
+         u."mustChangePassword", u."isSignupPending", u."isEmployeeSignup", u."departmentId",
          (e.email IS NOT NULL) AS "rosterActive",
-         COALESCE(e."departmentId", u."departmentId") AS "homeDepartmentId",
+         CASE WHEN r.id = ${roleIds.employee} THEN COALESCE(u."departmentId", e."departmentId")
+              ELSE COALESCE(e."departmentId", u."departmentId") END AS "homeDepartmentId",
          r.id AS "roleId", ${roleSql} AS "assignedRole",
          ${roleSql} AS role,
          ARRAY(SELECT p.permission FROM "Permission" p WHERE ${permissionSql}) AS permissions
@@ -30,4 +31,10 @@ function departmentScope(user) {
 const scopedJobs = `($1::int[] IS NULL OR j."departmentId" = ANY($1)
                        OR j."userId" = $2::int)`;
 
-module.exports = { accountAccess, has, printScope, departmentScope, scopedJobs };
+// Only administrators may review employee signups, even with a selected department.
+const pendingAccess = `u."accountEnabled" AND (
+  (NOT u."isEmployeeSignup" AND u."requestedDepartmentId" IS NOT NULL AND (u."roleId" IS NULL OR u."roleId" = ${roleIds.employee}))
+  OR (u."isSignupPending" AND u."roleId" IS NULL AND u."isEmployeeSignup" AND $1::boolean)
+)`;
+
+module.exports = { pendingAccess, accountAccess, has, printScope, departmentScope, scopedJobs };

@@ -1,9 +1,10 @@
+const { transaction } = require("./transaction");
 const labels = require("./permission-labels.json");
 const { roleIds, roleForId, roleSql, permissionSql } = require("./roles");
 const { randomBytes } = require("node:crypto");
 const { has } = require("./access-control");
 const { passwordHash, validPassword } = require("./dashboard-auth");
-const { pendingPassword } = require("./employee-onboarding");
+const pendingPassword = "employee-signup-required";
 
 const editableRoles = ["manager", "employee"];
 const editableRoleIds = editableRoles.map(role => roleIds[role]);
@@ -17,32 +18,17 @@ const requireAny = (...permissions) => (_req, res, next) => {
   next();
 };
 
-async function transaction(pool, operation) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await operation(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 function registerUserAdmin(router, pool) {
   router.get("/users", requireAny("users.view", "users.create", "users.update", "users.deactivate"), async (_req, res) => {
     const actor = res.locals.dashboardUser;
     const [accounts, identities] = await Promise.all([
       ["users.view", "users.update", "users.deactivate"].some((permission) => has(actor, permission))
         ? pool.query(`SELECT u.id, u."printUsername" AS username, u."accountEnabled", u."workEmail", u."printUsername",
-        (u."mustChangePassword" OR u."passwordHash" IN ('disabled', 'rejected-signup', 'employee-otp-pending')) AS "needsTemporaryPassword",
-        (u."passwordHash" = 'employee-otp-pending') AS "needsEmployeeVerification",
+        (u."mustChangePassword" OR u."passwordHash" IN ('disabled', 'rejected-signup', 'employee-signup-required')) AS "needsTemporaryPassword",
+        (u."passwordHash" = 'employee-signup-required') AS "needsEmployeeSignup",
         u."isSignupPending",
         u."departmentId",
-        u."displayName", u."employeeId", u."workEmail" AS email, (e.email IS NOT NULL) AS "rosterActive", CASE WHEN r.id = ${roleIds.manager} THEN assigned.name ELSE COALESCE(home.name, assigned.name) END AS department,
+        u."displayName", u."employeeId", u."workEmail" AS email, (e.email IS NOT NULL) AS "rosterActive", CASE WHEN r.id = ${roleIds.manager} THEN assigned.name ELSE COALESCE(assigned.name, home.name) END AS department,
         r.id AS "roleId", ${roleSql} AS role, CASE WHEN r.id IS NULL THEN ARRAY[]::text[] ELSE ARRAY[${roleSql}] END AS roles
         FROM "User" u LEFT JOIN "Role" r ON r.id = u."roleId"
         LEFT JOIN "EmployeePrintRoster" e ON e.username = u."printUsername" AND e.email = u."workEmail"
@@ -166,7 +152,7 @@ function registerUserAdmin(router, pool) {
         ) : await client.query(
           `UPDATE "User" SET "accountEnabled" = $2, "departmentId" = $3, "roleId" = $6,
              "passwordHash" = CASE WHEN $5 AND ("mustChangePassword" OR "passwordHash" IN ('disabled', 'rejected-signup'))
-                               THEN 'employee-otp-pending' ELSE "passwordHash" END,
+                               THEN 'employee-signup-required' ELSE "passwordHash" END,
              "mustChangePassword" = CASE WHEN $5 THEN false ELSE "mustChangePassword" END,
              "requestedDepartmentId" = CASE WHEN $2 AND NOT $4::boolean THEN "requestedDepartmentId" END
            WHERE id = $1 AND "workEmail" IS NOT NULL AND "isSignupPending" = false
@@ -200,7 +186,7 @@ function registerUserAdmin(router, pool) {
       });
       if (!saved) return res.status(409).json({ error: "The workstation roster entry, portal account, or department is unavailable." });
       if (creating || saved.temporaryPassword) return res.status(creating ? 201 : 200).json({
-        id: saved.id, email: saved.workEmail, temporaryPassword: saved.temporaryPassword, employeeVerification: employeeOnly,
+        id: saved.id, email: saved.workEmail, temporaryPassword: saved.temporaryPassword, employeeSignup: employeeOnly,
       });
       res.sendStatus(204);
     } catch (error) {
@@ -289,7 +275,7 @@ function registerUserAdmin(router, pool) {
          UPDATE "User" u SET "passwordHash" = $2, "mustChangePassword" = true
          WHERE u.id = $1 AND u."accountEnabled" AND u."isSignupPending" = false
            AND u."roleId" = ${roleIds.manager} AND
-               (u."mustChangePassword" OR u."passwordHash" IN ('disabled', 'rejected-signup', 'employee-otp-pending'))
+               (u."mustChangePassword" OR u."passwordHash" IN ('disabled', 'rejected-signup', 'employee-signup-required'))
            AND EXISTS (SELECT 1 FROM "EmployeePrintRoster" r WHERE r.username = u."printUsername" AND r.email = u."workEmail")
          RETURNING u.id, u."workEmail" AS email
        ), revoked AS (

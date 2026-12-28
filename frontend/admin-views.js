@@ -90,7 +90,7 @@ function renderHeldJobs() {
 function renderReportMetrics({ approvalCounts, managerCount, requestCount, pending, blocked }) {
   metrics("approval-metrics", [
     ["Pending quota requests", approvalCounts.pending ?? 0], ["Approved", approvalCounts.approved ?? 0],
-    ["Rejected", approvalCounts.rejected ?? 0], ["Pending manager requests", managerCount],
+    ["Rejected", approvalCounts.rejected ?? 0], ["Pending account requests", managerCount],
   ]);
   metrics("report-metrics", [
     ["Pages printed", number.format(BigInt(adminData.totals.pages)), confirmationDetail(adminData.totals)], ["Blocked jobs", number.format(BigInt(adminData.totals.blocked))],

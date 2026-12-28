@@ -72,7 +72,15 @@ const overviewDashboard = (() => {
         "requests",
       ],
     ];
-    return `<div class=cards>${values.map((v, j) => (!v ? "" : `<button ${v[3] ? 'data-page="' + v[3] + '"' : "disabled"}><div class=row>${v[0]}<i style="background:${["#e7f1ff", "#efedff", "#dcf6ee", "#fff1d9"][j]};color:${["#2266cb", "#6954bf", "#087767", "#ae6303"][j]}">${icon(paths[j])}</i></div><b>${v[1]}</b><small>${v[2]}</small></button>`)).join("")}</div>`;
+    const cards = values.map((value, index) => {
+      if (!value) return "";
+      const [label, total, detail, page] = value;
+      return `<button class="metric" data-tone="${index % 2 ? "mint" : "blue"}" ${page ? `data-page="${page}"` : "disabled"}>
+        <span class="metric-icon" aria-hidden="true">${icon(paths[index])}</span>
+        <span class="metric-content"><span>${esc(label)}</span><strong>${esc(total)}</strong><small class="metric-detail">${esc(detail)}</small></span>
+      </button>`;
+    });
+    return `<div class=cards>${cards.join("")}</div>`;
   }
   function aggregate(list, plans) {
     return {
@@ -142,7 +150,7 @@ const overviewDashboard = (() => {
     if (!total)
       arcs =
         '<circle cx="200" cy="200" r="154" stroke="#e0e8f2" stroke-width="68" fill="none"/><circle cx="200" cy="200" r="92" stroke="#eef3fa" stroke-width="52" fill="none"/>';
-    return `<div class=breakdown><figure><h2>Share of site pages</h2><svg  viewBox="0 0 400 400" aria-label="Share of printed pages by department and printer">${arcs}${labels}<text x="200" y="199" font-size="26">${fmt(total)}</text><text x="200" y="219" font-size="13">Site pages</text></svg><figcaption>Outer ring · Departments<br>Inner ring · Printers</figcaption></figure>
+    return `<div class=breakdown><figure><h2>Monthly print usage</h2><svg  viewBox="0 0 400 400" aria-label="Month-to-date share of printed pages by department and printer">${arcs}${labels}<text x="200" y="199" font-size="26">${fmt(total)}</text><text x="200" y="219" font-size="13">Pages this month</text></svg><figcaption>Outer ring · Departments<br>Inner ring · Printers</figcaption></figure>
 <div class=scroll><table class=matrix><thead><tr class=group><th>Department</th><th colspan=2>Printers</th><th colspan=3>Monthly pages</th><th>Quota</th></tr><tr>${["Name", "Total / Queue", "Status", "Printed", "Allocated", "Remaining", "Used"].map((s) => "<th>" + s + "</th>").join("")}</tr></thead>${rows.map((r) => `<tbody data-dept="${r.index}">${siteLine(r)}</tbody>`).join("")}<tfoot>${siteLine(combined, true)}</tfoot></table></div></div>`;
   }
   function tableSizeLabel(wide) {

@@ -2,9 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { PGlite } = require("@electric-sql/pglite");
 const { applySnapshot } = require("../src/sync-directory");
-const { registerEmployeeOnboarding } = require("../src/employee-onboarding");
 
-test("directory identities own onboarding codes independently of PMS accounts", async t => {
+test("directory sync preserves portal identities when roster emails change", async t => {
   const db = new PGlite();
   t.after(() => db.close());
   const alice = { objectGuid: "00000000-0000-0000-0000-000000000001", sAMAccountName: "Alice", mail: "Alice@example.test" };
@@ -52,24 +51,8 @@ test("directory identities own onboarding codes independently of PMS accounts", 
   ]);
   delete alice.objectGuid;
   delete bob.objectGuid;
-  await assert.rejects(db.exec(`INSERT INTO "EmployeeOnboardingCode"(email) VALUES ('unknown@example.test')`), {code:"23503"});
-  const pool = {
-    connect: async () => pool, release() {},
-    async query(sql,args) {
-      const r = await db.query(sql,args);
-      return { rows:r.rows, rowCount:r.rows.length || r.affectedRows };
-    },
-  };
-  const routes = {};
-  let otp, status;
-  registerEmployeeOnboarding({post(path,limit,handler) { routes[path.split("/").pop()] = handler; }},
-    pool, {validPassword:()=>true,passwordHash:async()=>"test-only"},
-    {secret:"x".repeat(32),sendCode:async(email,code)=>{otp=code;}});
-  const res = {sendStatus(n){status=n;},status(n){status=n;return this;},json(){}};
-  const body = {email:"alice@example.test",password:"local-test-only"};
-  await routes.code({body},res);
-  assert.equal(status,202);
-  assert.match(otp,/^\d{6}$/);
+  await db.exec(require("node:fs").readFileSync(require.resolve(
+    "../prisma/migrations/20261228120000_employee_signup/migration.sql"), "utf8"));
   const additions = () => applySnapshot(db, [bob], [], undefined, true);
   assert.equal((await additions()).inserted, 1);
   assert.equal((await additions()).inserted, 0);
@@ -79,13 +62,9 @@ test("directory identities own onboarding codes independently of PMS accounts", 
   assert.deepEqual((await assigned()).map(row => row.name).sort(), ["Avissawella.IT","Ulapane.IT"]);
   assert.equal((await db.query('SELECT * FROM "Employee"')).rows.length,2);
   assert.equal((await db.query('SELECT * FROM "EmployeePcAssignment"')).rows.length,3);
-  await routes.password({body:{...body,code:otp}},res);
-  assert.equal(status,204);
-  assert.equal((await db.query('SELECT "roleId" FROM "User"')).rows[0].roleId,3);
-  await routes.code({body:{email:bob.mail}},res);
-  const codes = async () => (await db.query('SELECT email FROM "EmployeeOnboardingCode"')).rows;
-  assert.deepEqual(await codes(),[{email:bob.mail}]);
-  await db.exec('INSERT INTO "DashboardSession" VALUES (1)');
+  await db.exec(`INSERT INTO "User" ("printUsername","workEmail","accountEnabled","passwordHash","roleId")
+    VALUES ('alice','alice@example.test',true,'test',3);
+    INSERT INTO "DashboardSession" VALUES (1)`);
   const swapped = await applySnapshot(db,[{...alice,mail:bob.mail},{...bob,mail:alice.mail}],pcs);
   assert.equal(swapped.updated,2);
   assert.equal(swapped.inserted,0);
@@ -93,7 +72,6 @@ test("directory identities own onboarding codes independently of PMS accounts", 
   assert.deepEqual((await db.query('SELECT "workEmail" FROM "User"')).rows,[{workEmail:bob.mail}]);
   assert.equal((await db.query('SELECT * FROM "DashboardSession"')).rows.length,0);
   assert.equal((await db.query(`SELECT * FROM "EmployeePcAssignment" WHERE email='bob@example.test'`)).rows.length,2);
-  assert.deepEqual(await codes(),[]);
   await applySnapshot(db,[alice,{...bob,mail:alice.mail}],pcs);
   assert.equal((await db.query('SELECT email FROM "Employee" WHERE email IS NOT NULL')).rows.length,0);
   await applySnapshot(db,[{...bob,mail:null}],pcs);

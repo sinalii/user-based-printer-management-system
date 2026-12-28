@@ -142,5 +142,30 @@ function createQuotaEditor() {
     text("status", "Quota saved.");
   });
 
-  return { render: renderQuotaPlans, reset: resetQuotaEditor };
+  let timer, generation = 0;
+  function monitor(active) {
+    const version = ++generation;
+    clearTimeout(timer);
+    if (!active) return;
+    const session = dashboard;
+    async function refresh() {
+      try {
+        if (document.hidden) return;
+        const plans = await request("/api/dashboard/quotas");
+        if (version !== generation || session !== dashboard) return;
+        text("quota-refresh-status", "");
+        if (JSON.stringify(plans) !== JSON.stringify(session.quotas)) {
+          session.quotas = plans;
+          renderQuotaPlans();
+        }
+      } catch {
+        if (version === generation) text("quota-refresh-status", "Quota refresh failed. Showing the last available figures.");
+      } finally {
+        if (version === generation && session === dashboard) timer = setTimeout(refresh, 15000);
+      }
+    }
+    refresh();
+  }
+
+  return { render: renderQuotaPlans, reset: resetQuotaEditor, monitor };
 }

@@ -1,22 +1,18 @@
+@import url("metric-cards.css");
+
 * {
   box-sizing: border-box;
 }
 :host {
   display: block;
   min-width: 0;
-  color: #142c4c;
-  font:
-    14px/1.45 "Segoe UI",
-    sans-serif;
+  --panel-padding: clamp(1rem, 2.3vw, 1.45rem);
+  color: var(--ink);
+  font: inherit;
   font-variant-numeric: tabular-nums;
 }
 :host([hidden]) {
   display: none;
-}
-b,
-th,
-h2 {
-  font-weight: 600;
 }
 strong,
 a,
@@ -47,16 +43,25 @@ i {
   color: #225fca;
   font-style: normal;
 }
-strong i,
-.primary {
-  background: #185cc5;
+.primary,
+.siteButtons button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #184b7f, var(--brand));
   color: white;
+  border-color: var(--brand);
 }
-a:hover,
-button:hover,
+button:hover:not(:disabled) {
+  border-color: var(--brand);
+}
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 3px solid #76aaf9;
+  outline-offset: 3px;
+}
 tbody tr:hover {
-  background: #eff5ff;
-  color: #1556ac;
+  background: var(--soft);
 }
 header,
 footer,
@@ -68,82 +73,64 @@ small,
 p,
 footer,
 header {
-  color: #62748c;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: .9rem;
 }
-h1,
-h2,
-p {
+h2, p {
   margin: 0;
 }
-h1 {
-  font-size: 28px;
-  letter-spacing: -0.9px;
-}
 h2 {
-  font-size: 17px;
-  letter-spacing: -0.3px;
+  font-size: 1.25rem;
+  letter-spacing: -.035em;
+  line-height: 1.14;
 }
-button,
-input,
-select {
-  border: 1px solid #d6dfeb;
-  border-radius: 8px;
-  background: white;
-  color: #243f60;
+h2 + p {
+  margin-top: .35rem;
+}
+button, input, select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
-  font-size: 13px;
-  padding: 9px 13px;
+  min-width: 0;
+  padding: .72rem .85rem;
 }
-button,
-select,
-tbody tr {
+button, select, tbody tr[tabindex] {
   cursor: pointer;
 }
 button {
-  font-weight: 600;
+  font-weight: 650;
+  padding: .65rem 1rem;
 }
-section,
-.cards button,
-dialog {
-  background: white;
-  border: 1px solid #dfe6ef;
-  border-radius: 13px;
-  box-shadow: 0 2px 4px #12325405;
+section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 17px;
   overflow: hidden;
-}
-section,
-.cards {
-  margin-top: 22px;
+  min-width: 0;
+  margin-top: 1rem;
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 15px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
 }
-.cards button {
-  display: block;
+.cards .metric {
   text-align: left;
-  padding: 17px 19px;
-  color: #506580;
+  padding: var(--panel-padding);
+  background: radial-gradient(ellipse at 100% 0%, #f0f5fe, transparent 65%), var(--surface);
 }
-.cards button:hover {
-  border-color: #86ace4;
-}
-.cards b {
+.metric-detail {
   display: block;
-  font-size: 29px;
-  color: #112c50;
-  letter-spacing: -0.8px;
-  margin-top: 4px;
-}
-.cards small {
   font-weight: 400;
-  font-size: 12px;
 }
-.pad,
-footer {
-  padding: 19px 21px;
+.metric-icon svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.pad, footer {
+  padding: var(--panel-padding);
 }
 .scroll {
   overflow: auto;
@@ -156,16 +143,14 @@ table {
 }
 td,
 th {
-  padding: 15px 16px;
-  border-bottom: 1px solid #e5ebf3;
+  padding: .72rem .65rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
 }
 th {
-  font-size: 12px;
-  color: #455c79;
-  background: #f2f6fc;
-}
-td {
-  font-size: 13px;
+  font-size: .79rem;
+  color: var(--muted);
+  background: #f1f6fd;
 }
 td:first-child,
 th:first-child {
@@ -185,19 +170,13 @@ th:first-child {
   padding-right: 22px;
 }
 .group th {
-  background: #233e64;
+  background: var(--brand);
   color: white;
   text-align: center;
   padding: 12px;
 }
-.group th:nth-child(2) {
-  background: #2364be;
-}
-.group th:nth-child(3) {
-  background: #087c77;
-}
-.group th:last-child {
-  background: #6554ae;
+.group th + th {
+  border-left: 1px solid #ffffff40;
 }
 .matrix :is(td, th):is(:nth-child(2), :nth-child(4), :nth-child(7)) {
   border-left: 1px solid #e0e7f0;
@@ -258,21 +237,14 @@ dialog .row {
   }
 }
 @media (max-width: 600px) {
-  .cards button {
-    padding: 10px;
+  .cards .metric {
+    padding: .85rem;
   }
   .cards {
-    gap: 8px;
+    gap: .65rem;
   }
-  .cards i,
-  header small {
+  .cards .metric-icon {
     display: none;
-  }
-  .cards b {
-    font-size: 22px;
-  }
-  .pad {
-    padding: 14px;
   }
   .row {
     gap: 7px;
@@ -296,11 +268,6 @@ dialog .row {
 .siteButtons small {
   font-size: 12px;
   font-weight: 400;
-}
-.siteButtons [aria-pressed="true"] {
-  background: #215eb8;
-  color: white;
-  border-color: #215eb8;
 }
 .siteButtons [aria-pressed="true"] small {
   color: #e2efff;
@@ -351,7 +318,7 @@ dialog .row {
 }
 .track span {
   display: block;
-  background: #2768bf;
+  background: var(--link);
   height: 100%;
   border-radius: 4px;
 }
@@ -370,7 +337,7 @@ dialog .row {
 .charts {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr);
-  gap: 18px;
+  gap: 1rem;
 }
 .charts .ranking li {
   grid-template-columns: 190px 1fr 52px;
@@ -462,7 +429,7 @@ dialog .row {
 }
 #jobFilters input {
   flex: 1;
-  min-width: 200px;
+  min-width: min(200px, 100%);
 }
 #jobFilters select {
   max-width: 100%;
@@ -538,7 +505,7 @@ dialog .row {
 }
 .breakdown .matrix tr :is(th, td) {
   padding: 8px 5px;
-  font-size: 11.5px;
+  font-size: .84rem;
 }
 .breakdown .matrix tr :first-child {
   padding-left: 8px;
@@ -556,7 +523,7 @@ dialog .row {
 }
 .wide .breakdown .matrix tr :is(th, td) {
   padding: 12px 8px;
-  font-size: 12px;
+  font-size: .9rem;
 }
 .wide .breakdown .matrix .bar {
   width: 40px;
@@ -609,9 +576,6 @@ dialog .row {
 [hidden] {
   display: none !important;
 }
-.cards {
-  margin-top: 0;
-}
 .cards button:disabled,
 .insight:disabled {
   cursor: default;
@@ -620,9 +584,6 @@ dialog .row {
 .cards button {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.cards b {
-  font-size: clamp(19px, 2.6cqw, 29px);
 }
 .ranking {
   max-height: 420px;
@@ -644,7 +605,7 @@ dialog .row {
   overflow-wrap: anywhere;
 }
 #jobFilters select {
-  max-width: 200px;
+  max-width: min(200px, 100%);
 }
 #sitePanel button {
   overflow-wrap: anywhere;

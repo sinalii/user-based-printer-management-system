@@ -1,83 +1,81 @@
 function createAccess() {
   let passwordChangeRequired = false;
-  let employeeEmail = "";
+
+  const signup = $("signup");
+  const { siteId, departmentId } = signup.elements;
+  let departments = [], loading;
+
+  function filterDepartments() {
+    const selected = Number(siteId.value);
+    departmentId.disabled = !selected;
+    departmentId.replaceChildren(new Option(selected ? "Select department" : "Select site first", ""),
+      ...departments.filter(row => row.id != null && row.siteId === selected)
+        .map(row => new Option(row.localName, row.id)));
+  }
+  siteId.addEventListener("change", filterDepartments);
+
+  async function loadLocations() {
+    if (loading || departments.length) return;
+    loading = true;
+    try {
+      departments = await request("/api/auth/signup/departments");
+      const sites = new Map(departments.map(row => [row.siteId, row.site]));
+      const available = new Set(departments.filter(row => row.id != null).map(row => row.siteId));
+      siteId.replaceChildren(new Option("Select site", ""), ...Array.from(sites, ([id, name]) => {
+        const option = new Option(available.has(id) ? name : name + " (no departments)", id);
+        option.disabled = !available.has(id);
+        return option;
+      }));
+      filterDepartments();
+    } catch {
+      if (!signup.hidden) text("auth-status", "Could not load sites. Reopen signup to try again.");
+    } finally {
+      loading = false;
+    }
+  }
 
   function render(hash) {
-    const mode = passwordChangeRequired ? "change" : hash === "signup" ? "signup" : hash === "employee" ? "employee" : "login";
+    const mode = passwordChangeRequired ? "change" : ["signup", "employee"].includes(hash) ? "signup" : "login";
     $("login").hidden = mode !== "login";
-    $("signup").hidden = mode !== "signup";
+    signup.hidden = mode !== "signup";
     $("change-password").hidden = mode !== "change";
-    $("employee-email").hidden = mode !== "employee" || Boolean(employeeEmail);
-    $("employee-password").hidden = mode !== "employee" || !employeeEmail;
-    $("employee-link").hidden = mode !== "login";
-    $("login-link").hidden = mode === "login" || mode === "change";
-    $("signup-link").hidden = mode !== "login";
-    text("auth-title", { login: "Sign in", signup: "Request manager access", employee: "Set up employee access", change: "Change your temporary password" }[mode]);
+    $("login-link").hidden = mode !== "signup";
+    $("signup-prompt").hidden = mode !== "login";
+    text("auth-title", { login: "Sign in", signup: "Sign up", change: "Change your temporary password" }[mode]);
     text("auth-description", {
-      login: "Sign in with your work email and portal password.",
-      signup: "An administrator reviews manager access requests.",
-      employee: employeeEmail ? "Enter the code from your work email and choose your portal password." : "Use the work email listed for your assigned PC.",
+      login: "Sign in with your work email and password.",
+      signup: "Choose your account type, site and department. An administrator will review your request.",
       change: "Choose a new password before opening your workspace.",
     }[mode]);
-    if (mode === "signup") loadSignupDepartments().catch((error) => text("auth-status", error.message));
+    if (mode === "signup") loadLocations();
+    else {
+      signup.reset();
+      if (departments.length) filterDepartments();
+    }
   }
 
   function reset(requirePasswordChange = false) {
     passwordChangeRequired = requirePasswordChange;
-    resetEmployee();
   }
 
-  function resetEmployee() {
-    employeeEmail = "";
-    $("employee-password").reset();
-  }
-
-  submit("login", "auth-status", async (body, form) => {
-    await request("/api/auth/login", { method: "POST", body });
+  submit("login", "auth-status", async ({ username, password }, form) => {
+    await request("/api/auth/login", { method: "POST", body: { username, password } });
     form.reset();
     await load();
   });
-  async function loadSignupDepartments() {
-    const select = $("signup").elements.departmentId;
-    if (select.options.length > 1) return;
-    const departments = await request("/api/auth/signup/departments");
-    select.replaceChildren(new Option("Select department", ""), ...departments.map(({ id, name }) => new Option(name, id)));
-  }
 
-  submit("signup", "auth-status", async ({ email, password, confirmation, departmentId }, form) => {
+  submit("signup", "auth-status", async ({ email, password, confirmation, role, siteId, departmentId }) => {
     if (password !== confirmation) throw new Error("Passwords must match.");
     await request("/api/auth/signup", { method: "POST", body: {
-      email, password, role: "manager", departmentId: Number(departmentId),
+      email, password, confirmation, role, siteId: Number(siteId), departmentId: Number(departmentId),
     } });
-    form.reset();
     history.replaceState(null, "", "#login");
     route();
-    text("auth-status", "Sign in with the password you chose to find your request reference for the administrator.");
+    text("auth-status", role === "employee" ? "If your work email is eligible, your signup is awaiting administrator approval." :
+      "Sign in with the password you chose to find your request reference for the administrator.");
     $("login").elements.username.value = email.trim();
   });
 
-  async function sendEmployeeCode(email) {
-    await request("/api/auth/employee/code", { method: "POST", body: { email } });
-    text("auth-status", "If this address is eligible, check your work inbox for a code.");
-  }
-
-  submit("employee-email", "auth-status", async ({ email }) => {
-    await sendEmployeeCode(email);
-    employeeEmail = email.trim();
-    $("employee-password").elements.email.value = employeeEmail;
-    route();
-    $("employee-password").elements.code.focus();
-  });
-
-  submit("employee-password", "auth-status", async ({ code, password, confirmation }) => {
-    if (password !== confirmation) throw new Error("Passwords must match.");
-    await request("/api/auth/employee/password", { method: "POST", body: { email: employeeEmail, code, password } });
-    const verifiedEmail = employeeEmail;
-    showAccess();
-    $("login").elements.username.value = verifiedEmail;
-    text("auth-status", "Password set. Sign in with your work email and new password.");
-  });
-  $("resend-employee-code").addEventListener("click", () => run(() => sendEmployeeCode(employeeEmail), "auth-status", [$("resend-employee-code")]));
 
   $("open-profile").addEventListener("click", () => run(async () => {
     const account = dashboard;
@@ -124,5 +122,5 @@ function createAccess() {
     text("auth-status", "");
   }, "signout-status", [$("signout")]));
 
-  return { render, reset, resetEmployee };
+  return { render, reset };
 }

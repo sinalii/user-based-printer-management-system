@@ -1,0 +1,34 @@
+.metric {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(.55rem, 1.35vw, 1.25rem);
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow: 0 4px 13px #15365c09;
+}
+.metric::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 96% 141%, #e6effc 0 48%, transparent 48.6%);
+}
+.metric[data-tone="mint"]::after { background: radial-gradient(ellipse at 103% 157%, #e4f5ee 0 51%, transparent 51.5%); }
+.metric-icon, .metric-content { position: relative; z-index: 1; }
+.metric-icon {
+  --icon-size: clamp(1.1rem, 2vw, 2rem);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: clamp(2rem, 3.3vw, 3.7rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #d6e7ff;
+  color: var(--brand);
+}
+.metric[data-tone="mint"] .metric-icon { background: #d9f0e8; color: #278269; }
+.metric-content { min-width: 0; }
+.metric-content > span { color: var(--muted); font-weight: 650; }
+.metric strong { display: block; font-size: clamp(1.3rem, 2.5vw, 2.25rem); margin-top: .25rem; letter-spacing: -.045em; line-height: 1.15; overflow-wrap: anywhere; }
+.metric-detail { color: var(--muted); font-size: .84rem; margin-top: .3rem; }

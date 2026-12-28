@@ -40,28 +40,21 @@
         <h2 id="auth-title">Sign in</h2>
         <p id="auth-description">Use your PrintPilot account to open your workspace.</p>
         <form id="login">
-          <label>Work email or portal username<input name="username" required maxlength="128" autocomplete="username"></label>
+          <label>Work email<input name="username" inputmode="email" required maxlength="128" autocomplete="username"></label>
           <label>Password<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
           <button class="primary">Sign in</button>
         </form>
         <form id="signup" hidden>
+          <label>Account type<select name="role" required>
+            <option value="employee">Employee</option>
+            <option value="manager">Department Manager</option>
+          </select></label>
           <label>Work email<input name="email" type="email" required maxlength="128" autocomplete="username"></label>
-          <label>Department<select name="departmentId" required><option value="">Select department</option></select></label>
+          <label>Site<select name="siteId" required><option value="">Select site</option></select></label>
+          <label>Department<select name="departmentId" required disabled><option value="">Select site first</option></select></label>
           <label>Portal password<input name="password" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
           <label>Confirm password<input name="confirmation" type="password" required maxlength="64" autocomplete="new-password"></label>
-          <button class="primary">Request account</button>
-        </form>
-        <form id="employee-email" hidden>
-          <label>Work email<input name="email" type="email" required maxlength="128" autocomplete="username"></label>
-          <button class="primary">Email me a code</button>
-        </form>
-        <form id="employee-password" hidden>
-          <label>Work email<input name="email" type="email" readonly autocomplete="username"></label>
-          <label>Verification code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
-          <label>New password<input name="password" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
-          <label>Confirm new password<input name="confirmation" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
-          <button class="primary">Verify and set password</button>
-          <button id="resend-employee-code" type="button">Resend code</button>
+          <button class="primary">Sign up</button>
         </form>
         <form id="change-password" hidden>
           <label>Temporary password<input name="currentPassword" type="password" required maxlength="64" autocomplete="current-password"></label>
@@ -72,9 +65,8 @@
         </form>
         <p class="notice" id="auth-status" role="status"></p>
         <div class="auth-links">
-          <a href="#employee" id="employee-link">Set up employee access</a>
-          <a href="#signup" id="signup-link">Request manager access</a>
-          <a href="#login" id="login-link" hidden>Back to sign in</a>
+          <span id="signup-prompt">Don&#39;t have an account? <a href="#signup" id="signup-link">Sign up</a></span>
+          <a href="#login" id="login-link" hidden>Sign in</a>
         </div>
       </div>
     </section>
@@ -266,6 +258,7 @@
               <h2>Quota Plans</h2>
               <label><span class="visually-hidden">Filter by plan period</span><select id="quota-filter"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option><option value="">All periods</option></select></label>
             </div>
+            <p class="notice" id="quota-refresh-status" role="status"></p>
             <div id="quota-plans" class="table"></div>
           </section>
         </div>
@@ -300,7 +293,7 @@
         <div id="requests" data-panel hidden>
           <div id="approval-metrics" class="metrics admin-only" hidden></div>
           <section class="card"><div class="section-heading"><h2 id="quota-requests-title">Quota Approval Queue</h2><label class="admin-only" hidden>Status<select id="request-filter"><option value="">All requests</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label></div><div class="table" id="requests-table"></div></section>
-          <section class="card admin-only" hidden><h2>Account and Manager Access Requests</h2><div class="table" id="account-requests"></div></section>
+          <section class="card admin-only" hidden><h2>Employee and Manager Access Requests</h2><div class="table" id="account-requests"></div></section>
           <section class="card admin-only" hidden><h2>Approved Managers</h2><div class="table" id="approved-managers"></div></section>
           <section class="card admin-only" hidden><h2>Held Print Jobs</h2><div class="table" id="held-jobs"></div></section>
         </div>
@@ -314,7 +307,7 @@
               <label id="portal-user-identity">Workstation roster<select name="rosterUsername"></select></label>
               <label hidden>Full name<input name="displayName" maxlength="128" disabled></label>
               <label>Role<select id="portal-user-role" name="roleId" required></select></label>
-              <label><span id="portal-department-label">Fallback department</span><select name="departmentId"></select></label>
+              <label><span id="portal-department-label">Assigned department</span><select name="departmentId"></select></label>
               <label>Account status<select name="accountEnabled"><option value="true">Active</option><option value="false">Disabled</option></select></label>
               <button class="primary">Save user</button>
               <button id="portal-user-cancel" type="button" hidden>Cancel edit</button>

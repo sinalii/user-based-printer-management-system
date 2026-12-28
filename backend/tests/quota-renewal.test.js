@@ -32,11 +32,26 @@ test("manual starts, monthly renewal, usage reset and cancellation", async t => 
     ALTER TABLE "QuotaCharge" ALTER COLUMN "jobId" TYPE text;`);
   await db.exec(require("node:fs").readFileSync(require.resolve(
     "../prisma/migrations/20261218020000_quota_counters/migration.sql"), "utf8"));
+  await db.exec(`
+    ALTER TABLE "PrintJob" RENAME COLUMN "reservedQuotaIds" TO "quotaIds";
+    ALTER TABLE "PrintJob" ADD "printedPages" int, ADD owner text, ADD "userId" int,
+      ADD "departmentId" int, ADD "departmentFallback" text, ADD decision text,
+      ADD "createdAt" timestamptz, ADD "submittedAt" timestamptz, ADD "sourceComputerName" text, ADD "documentName" text;
+    CREATE TABLE "User"(id int, "displayName" text, "printUsername" text, "workEmail" text, "departmentId" int);
+    CREATE TABLE "SiteDepartment"(id int, name text);
+    INSERT INTO "SiteDepartment" VALUES (1,'Finance');
+    CREATE TABLE "EmployeePrintRoster"(username text, email text, "departmentId" int);
+    CREATE TABLE "PrinterQueue"(id text, "departmentId" int);
+    INSERT INTO "PrinterQueue" VALUES ('q',1);
+    INSERT INTO "PrintJob" ("queueId","jobId","submittedAt","printedPages") VALUES
+      ('q','before','2027-12-15 18:29Z',9), ('q','start','2027-12-15 18:30Z',21),
+      ('q','pending','2027-12-16 01:00Z',NULL), ('q','after','2027-12-31 18:30Z',3);
+  `);
   let save;
   const noop = () => {};
   registerDashboard({ use: noop, get: noop, patch: noop, delete: noop, put: noop,
     post(path, handler) { if (path.endsWith("/quota")) save = handler; },
-  }, { async query(sql, args) {
+  }, { async connect() { return this; }, release() {}, async query(sql, args) {
     const { rows } = await db.query(sql, args);
     return { rows, rowCount: rows.length };
   } });
@@ -45,6 +60,9 @@ test("manual starts, monthly renewal, usage reset and cancellation", async t => 
   const body = { departmentId: 1, allocated: 100, periodType: "monthly", startDate: "2027-12-16" };
   await save({ method: "POST", body }, res);
   assert.equal(res.code, 201);
+  assert.equal(res.data.used, 21);
+  const { includeEarlierPrints } = require("../src/quota-accounting");
+  assert.equal(await includeEarlierPrints(db, res.data.quotaId), undefined);
   assert.equal(res.data.periodType, "monthly");
   assert.equal(res.data.period, "2027-12");
   assert.equal(res.data.startDate, body.startDate);

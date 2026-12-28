@@ -69,5 +69,25 @@ async function settleObservation(db, agentId, windowsJobId, submittedAt, status,
     WHERE "agentId"=$1 AND "windowsJobId"=$2 AND "submittedAt"=$3`, [...spool, pages, ids]);
 }
 
-module.exports = { reserve, settleObservation, outcome };
+// A plan may be created after the first jobs in its period were confirmed.
+// Link each job once per plan. Never rebuild counters from retention-limited history.
+async function includeEarlierPrints(db, quotaId) {
+  const { rows: [plan] } = await db.query(`
+    WITH linked AS (
+      UPDATE "PrintJob" j SET "quotaIds" = array_append(j."quotaIds", q.id)
+      FROM "DepartmentQuota" q, ${accountingHistory} h
+      WHERE q.id = $1 AND h."departmentId" = q."departmentId"
+        AND (h."createdAt" AT TIME ZONE 'Asia/Colombo')::date BETWEEN q."startDate" AND q."endDate"
+        AND (j."queueId", j."jobId") = (h."queueId", h."jobId")
+        AND j."printedPages" > 0 AND NOT (q.id = ANY(j."quotaIds"))
+        AND NOT EXISTS (SELECT FROM "DepartmentQuota" prior
+          WHERE prior.id = ANY(j."quotaIds") AND prior."departmentId" <> q."departmentId")
+      RETURNING j."printedPages"
+    )
+    UPDATE "DepartmentQuota" SET used = used + (SELECT sum("printedPages") FROM linked)
+    WHERE id = $1 AND EXISTS (SELECT FROM linked)
+    RETURNING used::double precision AS used`, [quotaId]);
+  return plan?.used;
+}
 
+module.exports = { reserve, settleObservation, outcome, includeEarlierPrints };

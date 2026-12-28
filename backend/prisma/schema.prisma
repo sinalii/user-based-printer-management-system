@@ -41,6 +41,7 @@ model User {
   employeeId String? @unique
   mustChangePassword Boolean @default(false)
   isSignupPending Boolean @default(false)
+  isEmployeeSignup Boolean @default(false)
   createdAt DateTime? @default(now()) @db.Timestamptz
   printJobs PrintJob[]
   requestedDepartmentId Int?
@@ -75,14 +76,6 @@ model DashboardSession {
   @@index([expiresAt])
 }
 
-model EmployeeOnboardingCode {
-  employee Employee @relation(fields: [email], references: [email], onDelete: Cascade, onUpdate: Restrict)
-  email     String   @id
-  codeHash  String
-  expiresAt DateTime @db.Timestamptz
-  attempts  Int      @default(0)
-}
-
 model Role {
   id          Int @id @default(autoincrement())
   name        String
@@ -103,7 +96,6 @@ model Employee {
   username     String @unique
   email        String @id
   assignments  EmployeePcAssignment[]
-  onboarding   EmployeeOnboardingCode?
 }
 
 model EmployeePcAssignment {

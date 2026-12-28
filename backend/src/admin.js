@@ -65,7 +65,8 @@ function registerAdmin(app, pool) {
         (SELECT count(*) FROM "PrinterQueue" q WHERE q."deletedAt" IS NULL AND q."departmentId" = d.id) AS printers,
         (SELECT count(*) FROM "EmployeePrintRoster" e
          LEFT JOIN "User" u ON u."printUsername" = e.username AND u."workEmail" = e.email
-         WHERE COALESCE(e."departmentId", u."departmentId") = d.id) AS employees,
+         WHERE CASE WHEN u."roleId" = ${roleIds.employee} THEN COALESCE(u."departmentId", e."departmentId")
+                    ELSE COALESCE(e."departmentId", u."departmentId") END = d.id) AS employees,
         (SELECT count(*) FROM "User" u
          JOIN "Role" r ON r.id = u."roleId" AND r.id = ${roleIds.manager}
          WHERE u."departmentId" = d.id) AS managers

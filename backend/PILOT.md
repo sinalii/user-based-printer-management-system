@@ -67,19 +67,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Setup-Admin.ps1
 
 Confirm that AD sync has populated the workstation roster with work emails. Serve the portal over HTTPS for employee registration.
 
-Employees open **Set up employee access**, request a code at their roster email, and enter it with their chosen portal password. The code expires after 10 minutes. Future sign-ins use that password. Managers request a department and await administrator approval. Administrators can also create manager accounts. Those accounts use a temporary password that must be changed on first sign-in.
-
-For employee verification email, configure the following on the backend and restart it.
-
-| Variable | Value |
-|---|---|
-| `PRINT_MAIL_TENANT_ID` | Microsoft Entra tenant ID |
-| `PRINT_MAIL_CLIENT_ID` | ID of the application authorized to send mail |
-| `PRINT_MAIL_CLIENT_SECRET` | Application client secret |
-| `PRINT_MAIL_FROM` | Dedicated Microsoft 365 sender mailbox |
-| `EMPLOYEE_OTP_SECRET` | Random server secret of at least 32 characters, separate from the mail credentials |
-
-Authorize the app to send from the dedicated mailbox through Microsoft Graph. [Microsoft Graph sendMail](https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0)
+Employees open **Sign up**, choose **Employee**, select their site and department, enter their roster email and confirm their chosen password. An administrator verifies the applicant and approves or rejects the request under **Approvals**. Approved employees sign in with their chosen password. Managers also select their site and department for approval. Sign in with your work email and password. The portal uses your approved assignment. Administrators can also create manager accounts. Those accounts use a temporary password that must be changed on first sign-in.
 
 Managers can review their department's recorded queues, jobs, and quota history and request more pages for a configured month. Administrators can approve or reject requests under **Approvals**. Approval increases the allowance for that month. The portal displays empty states until corresponding records exist.
 
@@ -105,7 +93,7 @@ FROM "PrintJob" j JOIN "DepartmentQuota" q ON q.id=ANY(j."quotaIds") WHERE j."pr
 ORDER BY q."departmentId", q."startDate";
 ```
 
-Use **Approvals** to review manager requests and **Users & Access** to manage roles, departments, and account status. Saving an access change signs that user out of active sessions. **Printers** can register a queue and display the agent token once. **Reports & Audit** exports usage, quota, and audit records to CSV. Renaming a department changes the name used to match employee departments on the next AD sync.
+Use **Approvals** to review employee and manager requests and **Users & Access** to manage roles, departments, and account status. Saving an access change signs that user out of active sessions. **Printers** can register a queue and display the agent token once. **Reports & Audit** exports usage, quota, and audit records to CSV. Renaming a department changes the name used to match employee departments on the next AD sync.
 
 Enabled **Print Policies** apply page limits to new central print decisions before the quota is charged. A held or blocked decision does not use pages. For physical enforcement, follow the [agent holding-queue setup](../agent/README.md#enable-quota-enforcement-on-a-printer-host).
 

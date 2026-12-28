@@ -1,3 +1,5 @@
+@import url("metric-cards.css");
+
 :root {
   color-scheme: light;
   --ink: #0c2046;
@@ -98,7 +100,8 @@ label span, .secondary { color: var(--muted); font-weight: 400; }
 .auth-card > p { color: var(--muted); margin-top: .7rem; }
 .auth-card form, dialog form { margin-top: 1.8rem; display: grid; gap: 1rem; }
 .auth-card form button { margin-top: .3rem; }
-.auth-links { display: flex; flex-wrap: wrap; gap: .8rem 1.25rem; margin-top: 1.25rem; font-weight: 650; }
+.auth-links { text-align: center; margin-top: 1.25rem; color: var(--muted); }
+.auth-links a { font-weight: 650; }
 .workspace {
   --sidebar-width: clamp(204px, 14vw, 240px);
   position: relative;
@@ -293,41 +296,8 @@ label span, .secondary { color: var(--muted); font-weight: 400; }
 #printer-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .metrics:empty, .overview-grid:empty { display: none; }
 .overview-grid { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
-.card, .metric { background: white; border: 1px solid var(--line); border-radius: 17px; padding: clamp(1rem, 2.3vw, 1.45rem); min-width: 0; }
-.card { margin-bottom: 1rem; }
-.metric {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: clamp(.55rem, 1.35vw, 1.25rem);
-  overflow: hidden;
-  border-radius: 20px;
-  box-shadow: 0 4px 13px #15365c09;
-}
-.metric::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 96% 141%, #e6effc 0 48%, transparent 48.6%);
-}
-.metric[data-tone="mint"]::after { background: radial-gradient(ellipse at 103% 157%, #e4f5ee 0 51%, transparent 51.5%); }
-.metric-icon, .metric-content { position: relative; z-index: 1; }
-.metric-icon {
-  --icon-size: clamp(1.1rem, 2vw, 2rem);
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: clamp(2rem, 3.3vw, 3.7rem);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #d6e7ff;
-  color: var(--brand);
-}
-.metric[data-tone="mint"] .metric-icon { background: #d9f0e8; color: #278269; }
-.metric-content { min-width: 0; }
-.metric-content > span { color: var(--muted); font-weight: 650; }
-.metric strong { display: block; font-size: clamp(1.3rem, 2.5vw, 2.25rem); margin-top: .25rem; letter-spacing: -.045em; line-height: 1.15; overflow-wrap: anywhere; }
+.card, .metric { background: white; border: 1px solid var(--line); padding: clamp(1rem, 2.3vw, 1.45rem); min-width: 0; }
+.card { border-radius: 17px; margin-bottom: 1rem; }
 #metrics .metric { min-height: clamp(100px, 9vw, 145px); }
 .manager-workspace #metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }
 .manager-workspace #metrics:not(:has(.metric:nth-child(3))) .metric { gap: clamp(.8rem, 2.8vw, 2.85rem); }
@@ -573,7 +543,6 @@ dialog::backdrop { background: #102243a8; }
   background: radial-gradient(ellipse at 100% 0%, #f0f5fe, transparent 65%), white;
   box-shadow: 0 5px 18px #15365c08;
 }
-.metric-detail { color: var(--muted); font-size: .84rem; margin-top: .3rem; }
 .visually-hidden {
   position: absolute;
   width: 1px;
