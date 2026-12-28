@@ -10,7 +10,7 @@ test("printer creation and moves validate the site even for identical department
   await db.exec(`
     CREATE TABLE "Department"(id int PRIMARY KEY, "siteId" int, name text);
     INSERT INTO "Department" VALUES (10,1,'IT'), (20,5,'IT');
-    CREATE TABLE "PrinterQueue"(id text PRIMARY KEY, name text, "departmentId" int, "windowsQueue" text);
+    CREATE TABLE "PrinterQueue"(id text PRIMARY KEY, name text, "departmentId" int, "windowsQueue" text, "deletedAt" timestamptz);
     CREATE TABLE "WindowsAgent"(id text PRIMARY KEY, "computerName" text, "queueId" text, "tokenHash" text);
   `);
   await db.exec(require("node:fs").readFileSync(require.resolve("../prisma/migrations/20261222090000_discovery/migration.sql"),"utf8"));

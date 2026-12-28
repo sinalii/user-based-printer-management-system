@@ -1,7 +1,7 @@
 const { roleIds } = require("./roles");
 const { printerHealth } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
-const { printHistory } = require("./print-history");
+const { printHistory, unconfirmedJobs } = require("./print-history");
 const { budgetQuotaSql } = require("./budget-quota");
 const express = require("express");
 const { registerUserAdmin, requirePermission } = require("./user-admin");
@@ -32,9 +32,10 @@ function registerAdmin(app, pool) {
     const [totals, printers, computers, managers, policies, audit, departments, analytics, sites] = await Promise.all([
       allJobs ? pool.query(`SELECT count(*) AS jobs, count(*) FILTER (WHERE decision = 'block') AS blocked,
         count(*) FILTER (WHERE decision = 'hold') AS held,
-        COALESCE(sum("printedPages"), 0) AS pages FROM ${printHistory} j`) : empty,
+        COALESCE(sum("printedPages"), 0) AS pages, ${unconfirmedJobs} AS "unconfirmedJobs" FROM ${printHistory} j`) : empty,
       printerInventory ? pool.query(`SELECT q.id, q.name, q."departmentId",
         (SELECT count(*) FROM "WindowsAgent" a WHERE a."queueId" = q.id) AS agents,
+        EXISTS (SELECT FROM "WindowsAgent" a WHERE a."queueId" = q.id AND a."tokenHash" <> 'disabled') AS "canDisconnect",
         ${printerHealth},
         count(j."jobId") AS jobs,
         COALESCE(sum(j."printedPages"), 0) AS pages,
@@ -42,7 +43,7 @@ function registerAdmin(app, pool) {
             (now() AT TIME ZONE 'Asia/Colombo')::date - 29 AND (now() AT TIME ZONE 'Asia/Colombo')::date), 0) AS "printedLast30",
         max(j."createdAt") AS "lastActivity"
         FROM "PrinterQueue" q LEFT JOIN ${printHistory} j ON $1::boolean AND j."queueId" = q.id
-        WHERE ($2::int[] IS NULL OR q."departmentId" = ANY($2)) GROUP BY q.id ORDER BY q.name, q.id`,
+        WHERE q."deletedAt" IS NULL AND ($2::int[] IS NULL OR q."departmentId" = ANY($2)) GROUP BY q.id ORDER BY q.name, q.id`,
         [allJobs, managePrinters ? null : departmentScope(user)]) : empty,
       may("printers.manage", "system.settings.manage") ? pool.query(`
         SELECT a."computerName", a.department, d.id AS "departmentId"
@@ -58,7 +59,7 @@ function registerAdmin(app, pool) {
       may("policies.view", "policies.manage") ? pool.query(listPolicies) : empty,
       may("audit.view") ? pool.query('SELECT id, action, subject, "createdAt" FROM "AdminAudit" ORDER BY id DESC LIMIT 100') : empty,
       may("departments.view") || manageDepartments ? pool.query(`SELECT d.id, d.name, d."localName", d."siteId", d.site,
-        (SELECT count(*) FROM "PrinterQueue" q WHERE q."departmentId" = d.id) AS printers,
+        (SELECT count(*) FROM "PrinterQueue" q WHERE q."deletedAt" IS NULL AND q."departmentId" = d.id) AS printers,
         (SELECT count(*) FROM "EmployeePrintRoster" e
          LEFT JOIN "User" u ON u."printUsername" = e.username AND u."workEmail" = e.email
          WHERE COALESCE(e."departmentId", u."departmentId") = d.id) AS employees,

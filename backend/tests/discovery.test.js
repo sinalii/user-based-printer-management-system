@@ -20,6 +20,7 @@ test("non-domain installations need queue approval, isolate PCs and rebind only 
     INSERT INTO "SystemSetting" VALUES(1,true);
   `);
   await db.exec(readFileSync(require.resolve("../prisma/migrations/20261222090000_discovery/migration.sql"),"utf8"));
+  await db.exec(readFileSync(require.resolve("../prisma/migrations/20261223100000_printer_removal/migration.sql"),"utf8"));
   const pool = {
     async connect() { return pool; }, release() {},
     async query(sql, args) {
@@ -72,6 +73,20 @@ test("non-domain installations need queue approval, isolate PCs and rebind only 
   await post(config,{computerName:"PC1"});
   await review(first,"disable");
   await post(config,{computerName:"PC1"},"a",401);
+  await post("/printers/" + b.queueId + "/disconnect",{});
+  assert.deepEqual(await discover("b"),[]);
+  await review(second,"enable");
+  assert.deepEqual(await discover("b"),[b]);
+  const remove = () => fetch("http://127.0.0.1:" + server.address().port + "/printers/" + b.queueId, { method:"DELETE" });
+  user.role = "executive";
+  assert.equal((await remove()).status,403);
+  user.role = "admin";
+  assert.equal((await remove()).status,200);
+  assert.deepEqual(await discover("b"),[]);
+  assert.equal((await remove()).status,404);
+  await review(second,"restore");
+  await review(second,"approve");
+  assert.notEqual((await discover("b"))[0].queueId,b.queueId);
   await review(first,"enable");
   assert.equal((await discover("a",[printer,{...printer,queue:"Other"}])).length,1);
   await discover("c");

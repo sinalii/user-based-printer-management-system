@@ -1,3 +1,13 @@
+function documentLabel(job) {
+  const title = job.documentName?.trim();
+  return title && title.toLowerCase() !== "print document" ? title : "Document name unavailable";
+}
+
+function confirmationDetail(summary) {
+  const pending = Number(summary.unconfirmedJobs ?? 0);
+  return pending ? number.format(pending) + (pending === 1 ? " job unconfirmed" : " jobs unconfirmed") : "Confirmed by Windows";
+}
+
 function printedPageLabel(job) {
   return job.printedPages ?? (job.decision === "block" ? 0 : "Unconfirmed");
 }
@@ -20,7 +30,7 @@ function renderDailyEmployees(container, groups, emptyMessage) {
     return [toggle, latest.owner, number.format(entries.length), number.format(printed),
       number.format(unconfirmed), number.format(entries.filter(job => job.decision === "block").length), displayDate(latest.createdAt)];
   });
-  table(container, ["Employee", "Username", "Jobs", "Pages printed", "Unconfirmed pages", "Blocked jobs", "Latest job (SLT)"],
+  table(container, ["Employee", "Username", "Jobs", "Pages printed", "Requested pages (unconfirmed)", "Blocked jobs", "Latest job (SLT)"],
     rows, emptyMessage);
   rows.forEach(([toggle], index) => {
     const row = toggle.closest("tr");
@@ -40,7 +50,7 @@ function renderDailyEmployees(container, groups, emptyMessage) {
       cell.id = container + "-daily-" + index;
       toggle.setAttribute("aria-expanded", "true");
       table(cell.id, ["Time (SLT)", "Printer", "Document", "Requested pages", "Printed pages", "Decision", "Details"],
-        groups[index].entries.map(job => [displayDate(job.createdAt), job.printer, job.documentName, job.pages, printedPageLabel(job),
+        groups[index].entries.map(job => [displayDate(job.createdAt), job.printer, documentLabel(job), job.pages, printedPageLabel(job),
           jobDecisionBadge(job), jobDetailsButton(job, { iconOnly: true })]));
     });
   });
@@ -62,7 +72,7 @@ function jobDetailsButton(job, { iconOnly = false } = {}) {
     table("job-detail-data", ["Field", "Value"], [
       ["Job ID", job.jobId], ["User ID", job.userId], ["Username", job.owner], ["Employee", job.employeeName],
       ["Department", job.departmentName], ["Printer", job.printer], ["Printer ID", job.queueId],
-      ["Submitting PC", job.sourceComputerName], ["Document", job.documentName], ["Requested pages", job.pages], ["Printed pages", printedPageLabel(job)],
+      ["Submitting PC", job.sourceComputerName], ["Document", documentLabel(job)], ["Requested pages", job.pages], ["Printed pages", printedPageLabel(job)],
       ["Decision", decisionLabel[job.decision] ?? job.decision], ["Reason", job.reason?.replaceAll("_", " ")],
       ["Recorded (SLT)", displayDate(job.createdAt)],
     ]);
@@ -105,7 +115,7 @@ function createAdminJobs() {
         if (dashboard.role === "executive") {
           printActivity.renderRows(result.jobs, emptyMessage);
         } else table("jobs", ["User", "Department", "Printer", "Document", "Printed pages", "Decision", "Time (SLT)", "Details"],
-          result.jobs.map((job) => [job.employeeName ?? job.owner, job.departmentName, job.printer, job.documentName,
+          result.jobs.map((job) => [job.employeeName ?? job.owner, job.departmentName, job.printer, documentLabel(job),
             printedPageLabel(job), jobDecisionBadge(job),
             displayDate(job.createdAt), jobDetailsButton(job, { iconOnly: true })]), emptyMessage);
         previous.disabled = offset === 0;

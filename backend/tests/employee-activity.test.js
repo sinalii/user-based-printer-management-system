@@ -42,6 +42,7 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
   `);
   const analytics = await adminAnalytics(db, { permissions: ["printjobs.view_all"] });
   assert.equal(Number(analytics.today.printed), 207);
+  assert.equal(Number(analytics.today.unconfirmedJobs), 1);
   assert.equal(Number(analytics.activity.at(-1).pages), 207);
   assert.equal(Number(analytics.departmentUsage[0].pagesToday), 207);
   await db.exec(`
@@ -52,6 +53,7 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
   const users = await read("/employee-activity");
   assert.deepEqual(users.map(u => u.owner), ["alex2", "alex"]);
   assert.equal(Number(users[0].unconfirmed), 7);
+  assert.equal(Number(users[0].unconfirmedJobs), 1);
   assert.equal(Number(users[1].printed), 202);
   const employee = users[1].employee;
   assert.equal((await read("/jobs", { employee })).hasNext, true);

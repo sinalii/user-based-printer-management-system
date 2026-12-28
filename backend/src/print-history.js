@@ -65,4 +65,8 @@ const adminQuotaUsage = `(
 // Use the original account ID when available. Unlinked Windows accounts retain their domain.
 const employeeKey = `COALESCE('user:' || j."userId"::text, 'owner:' || lower(btrim(j.owner)))`;
 
-module.exports = { employeeKey, adminQuotaUsage, printDecisions, printHistory, accountingHistory, quotaUsage };
+// Raw jobs have a null decision until evaluated. History calls these observations.
+const unconfirmedJobs = `count(j."jobId") FILTER (WHERE j."printedPages" IS NULL
+  AND (j.decision IS NULL OR j.decision IN ('allow', 'observed')))`;
+
+module.exports = { unconfirmedJobs, employeeKey, adminQuotaUsage, printDecisions, printHistory, accountingHistory, quotaUsage };

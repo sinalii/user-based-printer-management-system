@@ -91,6 +91,13 @@ test("manager badges and admin overview distinguish agent and queue states", () 
   app.renderAdminOverview(printers, 0);
 });
 
+test("document labels preserve specific titles without guessing a filename", () => {
+  const app = portal();
+  assert.equal(app.documentLabel({ documentName: "Minutes.docx" }), "Minutes.docx");
+  assert.equal(app.documentLabel({ documentName: " Print Document " }), "Document name unavailable");
+  assert.equal(app.documentLabel({}), "Document name unavailable");
+});
+
 test("quota blocks show a reason and zero printed pages", () => {
   const app = portal();
   app.badge = (state, label) => [state, label];
@@ -114,10 +121,13 @@ test("manager printers show availability and last use in Sri Lanka time", () => 
   assert.equal(rows[0][1], "Available");
   assert.match(rows[0][2], /(?:14|2):36/);
   assert.equal(rows[1][2], "No recorded use");
+  app.renderDepartmentPrinters([{ name: "Office", healthy: true, pages: "6", unconfirmedJobs: "2" }], "manager", true);
+  assert.deepEqual([...headers].slice(2,4), ["Printed pages", "Unconfirmed jobs"]);
+  assert.deepEqual([...rows[0]].slice(2,4), ["6", "2"]);
 });
 
 test("manager metrics use only the managed department's recorded usage", () => {
-  const app = portal({ dashboard: { managedDepartmentId: 2, permissions: [] } });
+  const app = portal({ dashboard: { managedDepartmentId: 2, permissions: [], totals: { printedPages: "31", unconfirmedJobs: "1" } } });
   let cards;
   app.text = () => {};
   app.metrics = (_, rows) => { cards = Object.fromEntries(rows); };
@@ -125,6 +135,9 @@ test("manager metrics use only the managed department's recorded usage", () => {
     { departmentId: 1, period: "2026-12", allocated: 100, used: 99 },
     { departmentId: 2, period: "2026-12", allocated: 500, used: 20, reserved: 12 },
   ], "2026-12-16", []);
+  assert.equal(cards["Printed pages this month"], "31");
+  assert.equal(app.confirmationDetail({ unconfirmedJobs: "1" }), "1 job unconfirmed");
+  assert.equal(app.confirmationDetail({ unconfirmedJobs: "0" }), "Confirmed by Windows");
   assert.equal(cards["Quota Used"], "20");
   assert.equal(cards["Remaining Quota"], "468");
 });

@@ -61,11 +61,9 @@ model DashboardNotification {
   activeKey String?
   payload   Json
   createdAt DateTime  @default(now()) @db.Timestamptz
-  lastSeen  DateTime  @default(now()) @db.Timestamptz
   readAt    DateTime? @db.Timestamptz
 
   @@unique([userId, scope, activeKey])
-  @@index([lastSeen])
 }
 
 model DashboardSession {
@@ -133,6 +131,7 @@ model DirectorySyncRun {
 // Printers and Windows spooler
 
 model PrinterQueue {
+  deletedAt DateTime? @db.Timestamptz
   windowsQueue String?
   configVersion Int @default(1)
   id       String     @id

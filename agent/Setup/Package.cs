@@ -92,12 +92,84 @@ internal sealed class Package
         File.WriteAllText(Path.Combine(state, "setup.pending"), "");
     }
 
+    static void EnablePrintLog()
+    {
+        using (var channel = new System.Diagnostics.Eventing.Reader.EventLogConfiguration(
+            "Microsoft-Windows-PrintService/Operational"))
+        {
+            if (channel.IsEnabled) return;
+            channel.IsEnabled = true;
+            channel.SaveChanges();
+        }
+    }
+
+    public bool IsInstalled()
+    {
+        using (var entry = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + service))
+        {
+            if (entry == null) return false;
+            if (!String.Equals(entry.GetValue("ImagePath") as string, "\"" + runner + "\" \"" + config + "\"", StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(config) || !File.Exists(runner))
+                throw new InvalidOperationException("Unexpected PrintPilot installation. Check the service path and configuration.");
+            return true;
+        }
+    }
+
+    internal static void ReplaceAgent(string target, Stream payload, Action start)
+    {
+        string staged = target + "." + Guid.NewGuid().ToString("N");
+        string backup = staged + ".bak";
+        try
+        {
+            using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write))
+                payload.CopyTo(output);
+            File.Replace(staged, target, backup);
+            try { start(); }
+            catch
+            {
+                File.Replace(backup, target, null);
+                throw;
+            }
+            File.Delete(backup);
+        }
+        finally { File.Delete(staged); }
+    }
+
+    public void Update()
+    {
+        if (!IsInstalled()) throw new InvalidOperationException("PrintPilot service not found.");
+        EnablePrintLog();
+        using (var controller = new ServiceController(service))
+        using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("PrintAgent.exe"))
+        {
+            bool running = controller.Status == ServiceControllerStatus.Running;
+            var timeout = TimeSpan.FromSeconds(30);
+            if (running) controller.Stop();
+            controller.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
+            try
+            {
+                ReplaceAgent(runner, payload, delegate {
+                    if (!running) return;
+                    controller.Start();
+                    controller.WaitForStatus(ServiceControllerStatus.Running, timeout);
+                });
+            }
+            catch
+            {
+                controller.Refresh();
+                if (running && controller.Status == ServiceControllerStatus.Stopped) controller.Start();
+                throw;
+            }
+        }
+    }
+
     public void Install(AgentConfig settings, string token)
     {
         if (Directory.Exists(root) || Registry.GetValue(@"HKEY_LOCAL_MACHINE\" + key, "DisplayName", null) != null)
             throw new InvalidOperationException("This installation already exists. Check Windows Settings > Apps.");
         using (var existing = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + service))
             if (existing != null) throw new InvalidOperationException("A service already uses this agent ID. It was left unchanged.");
+        EnablePrintLog();
         bool registered = false;
         Directory.CreateDirectory(root);
         try

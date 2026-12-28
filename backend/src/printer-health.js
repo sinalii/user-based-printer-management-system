@@ -1,5 +1,5 @@
 // Both dashboard queries use q for the printer queue. Any healthy agent suffices.
-const recent = `a."lastSeen" >= now() - interval '90 seconds'`;
+const recent = `a."tokenHash" <> 'disabled' AND a."lastSeen" >= now() - interval '90 seconds'`;
 const hasAgent = condition =>
   `EXISTS (SELECT 1 FROM "WindowsAgent" a WHERE a."queueId" = q.id AND ${condition})`;
 

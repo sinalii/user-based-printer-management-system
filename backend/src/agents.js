@@ -72,6 +72,28 @@ function registerAgents(app, pool) {
     }
   });
 
+  app.post("/api/agents/:agentId/completion", async (req, res) => {
+    const { computerName, queueId, job, pages, time, owner, printer } = req.body;
+    if (!validTime(time) || !validText(owner, 256) || !owner.trim() ||
+        !validText(printer, 200) || !printer.trim() ||
+        !Number.isInteger(job) || job < 1 || job > 4294967295 ||
+        !Number.isInteger(pages) || pages < 1 || pages > 2147483647)
+      return res.sendStatus(400);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const matched = await require("./print-completions").applyCompletion(
+        client, computerName, req.body, res.locals.agentId, queueId);
+      await client.query("COMMIT");
+      return res.sendStatus(matched ? 204 : 202);
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
   app.post("/api/agents/:agentId/events", async (req, res) => {
     const { eventId, windowsJobId, submittedAt, observedAt, owner, documentName, pages, status, present, sourceComputerName = null } = req.body;
     if (typeof eventId !== "string" || !uuid.test(eventId) ||
@@ -121,7 +143,10 @@ async function recordObservation(client, agentId, observation, now = new Date())
        status=EXCLUDED.status, present=EXCLUDED.present,
        "sourceComputerName"=COALESCE(j."sourceComputerName",EXCLUDED."sourceComputerName"),
        owner=CASE WHEN j.decision IS NULL THEN EXCLUDED.owner ELSE j.owner END,
-       "documentName"=CASE WHEN j.decision IS NULL THEN EXCLUDED."documentName" ELSE j."documentName" END,
+       "documentName"=CASE WHEN j.decision IS NOT NULL THEN j."documentName"
+         WHEN lower(btrim(EXCLUDED."documentName")) IN ('', 'print document')
+           THEN COALESCE(j."documentName", EXCLUDED."documentName")
+         ELSE EXCLUDED."documentName" END,
        pages=CASE WHEN j.decision IS NULL THEN COALESCE(EXCLUDED.pages,j.pages) ELSE j.pages END
      WHERE j."observedAt" IS NULL OR (j."agentId"=EXCLUDED."agentId" AND j."observedAt"<EXCLUDED."observedAt")`,
     [agentId, windowsJobId, submittedAt, observedAt, owner, documentName, pages, status, present,

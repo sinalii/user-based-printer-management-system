@@ -63,7 +63,7 @@ function registerDiscovery(app, pool) {
 
 async function inventory(pool) {
   return (await pool.query('SELECT r.*, h.host,h.ip,h.version,h.installed,h.seen,a."queueId", ' +
-    'EXISTS(SELECT FROM "WindowsAgent" w JOIN "PrinterQueue" p ON p.id=w."queueId" WHERE lower(w."computerName")=lower(h.host) ' +
+    'EXISTS(SELECT FROM "WindowsAgent" w JOIN "PrinterQueue" p ON p.id=w."queueId" WHERE p."deletedAt" IS NULL AND lower(w."computerName")=lower(h.host) ' +
     'AND lower(p."windowsQueue")=lower(r.queue)) AS existing FROM "QueueRequest" r JOIN "PrintHost" h ON h.id=r.installation ' +
     'LEFT JOIN "WindowsAgent" a ON a.id=r.binding WHERE present OR status <> \'pending\' ORDER BY created DESC')).rows;
 }
@@ -75,6 +75,27 @@ function registerReviews(router, pool, permission) {
     const file = "PrintPilot-Agent-Setup.exe";
     res.download(path.resolve(__dirname, "../../agent/dist", file));
   });
+  router.post("/printers/:id/disconnect", ...guards, changePrinter(false));
+  router.delete("/printers/:id", ...guards, changePrinter(true));
+
+  function changePrinter(remove) {
+    return async (req, res) => transaction(pool, res, async db => {
+      const id = req.params.id;
+      const queue = await db.query('SELECT id FROM "PrinterQueue" WHERE id=$1 AND "deletedAt" IS NULL FOR UPDATE', [id]);
+      if (!queue.rowCount) return [404, "Printer no longer registered."];
+      const event = { action: remove ? "revoke" : "disable", user: res.locals.dashboardUser.id, at: new Date() };
+      await db.query(`UPDATE "QueueRequest" r SET status=$2, history=history || $3::jsonb
+        FROM "WindowsAgent" a WHERE r.binding=a.id AND a."queueId"=$1
+          AND (r.status='approved' OR ($4 AND r.status='disabled'))`,
+        [id, remove ? "revoked" : "disabled", JSON.stringify([event]), remove]);
+      await db.query(`UPDATE "WindowsAgent" SET "tokenHash"='disabled', "queueHealthy"=false
+        WHERE "queueId"=$1`, [id]);
+      // Preserve historical job and agent references for reports and quotas.
+      if (remove) await db.query('UPDATE "PrinterQueue" SET "deletedAt"=now() WHERE id=$1', [id]);
+      return [200, { removed: remove }];
+    });
+  }
+
   router.post("/discoveries/:id", ...guards, async (req, res) => {
     const { action, name, siteId, departmentId, replace } = req.body ?? {};
     if (typeof action !== "string") return res.sendStatus(400);
@@ -89,7 +110,7 @@ function registerReviews(router, pool, permission) {
         const dept = await db.query('SELECT id FROM "Department" WHERE id=$1 AND "siteId"=$2', [departmentId,siteId]);
         if (!dept.rowCount) return [400, "Invalid department for site."];
         await db.query("SELECT pg_advisory_xact_lock(hashtext(lower($1)), hashtext(lower($2)))", [r.host,r.queue]);
-        const { rows: [old] } = await db.query('SELECT a.id,q.id AS queue FROM "WindowsAgent" a JOIN "PrinterQueue" q ON q.id=a."queueId" WHERE lower(a."computerName")=lower($1) AND lower(q."windowsQueue")=lower($2) FOR UPDATE', [r.host,r.queue]);
+        const { rows: [old] } = await db.query('SELECT a.id,q.id AS queue FROM "WindowsAgent" a JOIN "PrinterQueue" q ON q.id=a."queueId" WHERE q."deletedAt" IS NULL AND lower(a."computerName")=lower($1) AND lower(q."windowsQueue")=lower($2) FOR UPDATE', [r.host,r.queue]);
         if (old) {
           if (replace !== true) return [409, "Already registered. Verify the installation before replacing it."];
           const active = await db.query('SELECT id FROM "QueueRequest" WHERE binding=$1 AND status IN (\'approved\',\'disabled\')', [old.id]);

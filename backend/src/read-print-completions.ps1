@@ -10,11 +10,11 @@ try {
     Get-WinEvent -FilterHashtable $filter | ForEach-Object {
         $fields = $_.Properties
         if ($fields.Count -ge 8) {
-            # Omit document titles, ports and client addresses.
             [pscustomobject]@{
                 record = $_.RecordId
                 time = $_.TimeCreated.ToUniversalTime().ToString('o')
                 job = [string]$fields[0].Value
+                documentName = [string]$fields[1].Value
                 owner = [string]$fields[2].Value
                 printer = [string]$fields[4].Value
                 pages = [string]$fields[7].Value

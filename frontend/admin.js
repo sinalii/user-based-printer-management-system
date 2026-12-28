@@ -39,7 +39,7 @@ function createEmployeeActivity() {
       if (selected !== employee || !dialog.open) return;
       offset = start;
       table("employee-log-jobs", ["Date & Time (SLT)", "Employee", "Printer", "Document", "Department", "Job pages", "Printed", "Decision", "Details"],
-        result.jobs.map(job => [displayDate(job.createdAt), job.employeeName || job.owner, job.printer, job.documentName, job.departmentName,
+        result.jobs.map(job => [displayDate(job.createdAt), job.employeeName || job.owner, job.printer, documentLabel(job), job.departmentName,
           job.pages, printedPageLabel(job), jobDecisionBadge(job), jobDetailsButton(job, { iconOnly: true })]),
         "No jobs recorded for this period.");
       text("employee-log-page", "Page " + (1 + offset / portalConfig.adminPageSize));
@@ -58,7 +58,7 @@ function createEmployeeActivity() {
       (user.employeeName || user.owner) + " - Print history");
     text("employee-log-summary", period === "today" ? number.format(user.printed) + " pages printed" :
       user.owner + " | " + number.format(user.jobs) + " jobs | " +
-      number.format(user.printed) + " pages printed | " + number.format(user.unconfirmed) + " unconfirmed");
+      number.format(user.printed) + " pages printed | " + confirmationDetail(user));
     $("employee-log-jobs").replaceChildren();
     dialog.showModal();
     showPage(0);
@@ -72,7 +72,7 @@ function createEmployeeActivity() {
     text("employee-log-title", user.employee + " - Print history this month");
     text("employee-log-summary", (user.department || "Department not recorded") + " | " +
       number.format(user.jobs) + " jobs | " +
-      number.format(BigInt(user.printedPages)) + " printed pages");
+      number.format(BigInt(user.printedPages)) + " printed pages | " + confirmationDetail(user));
     $("employee-log-jobs").replaceChildren();
     dialog.showModal();
     showPage(0);
@@ -83,7 +83,7 @@ function createEmployeeActivity() {
     const state = JSON.stringify(users);
     if (snapshot === state) return;
     snapshot = state;
-    table("admin-recent-jobs", ["Employee", "Username", "Department", "Jobs", "Total pages printed", "Unconfirmed pages", "Latest job (SLT)"],
+    table("admin-recent-jobs", ["Employee", "Username", "Department", "Jobs", "Total pages printed", "Requested pages (unconfirmed)", "Latest job (SLT)"],
       users.map(user => {
         const button = element("button", user.employeeName || user.owner, "employee-log-link");
         button.type = "button";

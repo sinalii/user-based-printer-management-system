@@ -25,6 +25,9 @@ internal class SetupTests : HttpMessageHandler
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
     {
+        if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/health")
+            return Task.FromResult(new HttpResponseMessage(reject ? HttpStatusCode.Forbidden : HttpStatusCode.OK)
+                { Content = new StringContent("{\"status\":\"ok\"}") });
         var body = request.Content.ReadAsStringAsync().Result;
         Check(body.Contains(Environment.MachineName));
         Check(request.Method == HttpMethod.Post);
@@ -85,6 +88,22 @@ internal class SetupTests : HttpMessageHandler
             Check(result.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(dist, "Service.exe"))));
         }
         Console.WriteLine("Embedded agent matches service build.");
+        string existing = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(existing, "previous");
+            try
+            {
+                Package.ReplaceAgent(existing, new MemoryStream(new byte[] { 1 }),
+                    delegate { throw new InvalidOperationException("Simulated start failure"); });
+                throw new Exception("Expected rollback");
+            }
+            catch (InvalidOperationException) { Check(File.ReadAllText(existing) == "previous"); }
+            Package.ReplaceAgent(existing, new MemoryStream(new byte[] { 2 }), delegate {});
+            Check(File.ReadAllBytes(existing).SequenceEqual(new byte[] { 2 }));
+            Console.WriteLine("In-place agent replacement and rollback passed.");
+        }
+        finally { File.Delete(existing); }
         var server = "https://pilot.example.org/";
         var token = new string('a', 64);
         Invalid("http://localhost:3000", "test", token);
@@ -98,6 +117,12 @@ internal class SetupTests : HttpMessageHandler
             var api = new SetupTests();
             using (var client = new HttpClient(api))
             {
+                api.reject = true;
+                try { Setup.CheckServer(settings.server, client); Console.Error.WriteLine("Setup accepted a blocked network"); Environment.ExitCode = 1; return; }
+                catch (InvalidOperationException e) { Check(e.Message.Contains("403")); }
+                api.reject = false;
+                Setup.CheckServer(settings.server, client);
+                Console.WriteLine("Installer rejects a blocked subnet and accepts a healthy LAN listener.");
                 int reads = 0;
                 Action poll = () => Discovery.Monitor(settings, state, true, CancellationToken.None, message => {}, client,
                     () => new List<object> { new { queue = "Office" }, new { queue = "Store" } },

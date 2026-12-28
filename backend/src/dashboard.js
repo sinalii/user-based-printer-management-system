@@ -1,7 +1,7 @@
 const { roleIds } = require("./roles");
 const { printerHealth, recent } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
-const { adminQuotaUsage, employeeKey, printHistory, quotaUsage } = require("./print-history");
+const { unconfirmedJobs, adminQuotaUsage, employeeKey, printHistory, quotaUsage } = require("./print-history");
 const { notificationFeed, markRead } = require("./notification-history");
 const { sessionToken } = require("./dashboard-auth");
 const { accountAccess, has, printScope, departmentScope, scopedJobs } = require("./access-control");
@@ -230,12 +230,12 @@ function registerDashboard(app, pool) {
                 CASE WHEN q."windowsQueue" IS NOT NULL THEN q."configVersion" END AS "configVersion",
                 COALESCE(${recent}, false) AS online
          FROM "WindowsAgent" a JOIN "PrinterQueue" q ON q.id = a."queueId"
-         WHERE ($1::int[] IS NULL OR q."departmentId" = ANY($1)) ORDER BY a.id`,
+         WHERE q."deletedAt" IS NULL AND ($1::int[] IS NULL OR q."departmentId" = ANY($1)) ORDER BY a.id`,
         [scope],
       ) : { rows: [] },
       has(user, "printers.view") ? pool.query(
         `SELECT q.id, q.name, count(j."jobId")::int AS jobs,
-                COALESCE(sum(j."printedPages"), 0) AS pages,
+                COALESCE(sum(j."printedPages"), 0) AS pages, ${unconfirmedJobs} AS "unconfirmedJobs",
                 max(j."createdAt") AS "lastActivity",
                 EXISTS (SELECT 1 FROM "WindowsAgent" a WHERE a."queueId" = q.id) AS monitored,
                 ${printerHealth}
@@ -243,8 +243,8 @@ function registerDashboard(app, pool) {
            AND (NOT $4::boolean OR j.decision IN ('allow', 'observed'))
            AND ($1::int[] IS NULL OR j."departmentId" = ANY($1))
            AND (NOT $2::boolean OR j."userId" = $3::int)
-         WHERE $1::int[] IS NULL OR q."departmentId" = ANY($1)
-           OR (NOT $2::boolean AND NOT $4::boolean AND j."jobId" IS NOT NULL)
+         WHERE q."deletedAt" IS NULL AND ($1::int[] IS NULL OR q."departmentId" = ANY($1)
+           OR (NOT $2::boolean AND NOT $4::boolean AND j."jobId" IS NOT NULL))
          GROUP BY q.id ORDER BY q.name, q.id`,
         [scope, role === "employee", has(user, "printjobs.view_own") ? user.id : null, role === "manager"],
       ) : { rows: [] },
@@ -257,7 +257,7 @@ function registerDashboard(app, pool) {
         [has(user, "quotas.approve") ? null : managedDepartmentId == null ? [] : [managedDepartmentId]],
       ) : { rows: [] },
       reporting ? pool.query(
-          `SELECT count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages"
+          `SELECT count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
            FROM ${printHistory} j WHERE ${scopedJobs} AND ${currentMonth}`, reportParams,
       ) : { rows: [] },
       has(user, "quotas.request") && managedDepartmentId != null ? pool.query(
@@ -269,12 +269,12 @@ function registerDashboard(app, pool) {
       role !== "admin" && reporting ? pool.query(
         `SELECT j."departmentId", j."departmentName" AS department, ${employeeKey} AS "employeeKey",
                 max(COALESCE(j."employeeName", j.owner)) AS employee, max(j.owner) AS owner,
-                count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages"
+                count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
          FROM ${printHistory} j WHERE ${scopedJobs} AND ${currentMonth}
          GROUP BY 1, 2, 3 ORDER BY 2, 7 DESC, 4 LIMIT 500`, reportParams,
       ) : { rows: [] },
       role === "employee" && has(user, "printjobs.view_own") ? pool.query(
-        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages"
+        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
          FROM ${printHistory} j WHERE "userId" = $1`, [user.id],
       ) : { rows: [] },
     ]);
@@ -351,7 +351,7 @@ function registerDashboard(app, pool) {
       departmentId == null ? { rows: [] } :
         pool.query('SELECT name FROM "SiteDepartment" WHERE id = $1', [departmentId]),
       canViewHistory ? pool.query(
-        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages"
+        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
          FROM ${printHistory} j WHERE "userId" = $1 AND ($2::int[] IS NULL OR "departmentId" = ANY($2))`,
         [user.id, personalJobScope(user)],
       ) : { rows: [] },

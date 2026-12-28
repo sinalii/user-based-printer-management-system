@@ -26,8 +26,7 @@ function createPrintActivity() {
       (!decision || job.decision === decision) &&
       [job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, job.documentName].some((value) => String(value ?? "").toLowerCase().includes(term));
     if (dashboard.role === "manager") {
-      const groups = dailyEmployeeGroups(dashboard.jobs, dayFormat.format(new Date()))
-        .filter(group => group.entries.some(matches));
+      const groups = dailyEmployeeGroups(dashboard.jobs.filter(matches), dayFormat.format(new Date()));
       const total = groups.reduce((sum, group) => sum + group.entries.reduce((pages, job) => pages + Number(job.printedPages ?? 0), 0), 0);
       text("manager-jobs-count", "Today (SLT) | " + number.format(total) + (total === 1 ? " page printed" : " pages printed"));
       renderDailyEmployees("jobs", groups, term || decision ? "No jobs match these filters today." : "No print jobs recorded today.");
@@ -40,7 +39,7 @@ function createPrintActivity() {
     }
     table("jobs", ["Job ID", "Employee", "Username", "Submitting PC", "Printer", "Document", "Printed pages", "Decision", "Reason", "Time (SLT)"],
       jobs.map((job) => [
-        job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, job.documentName, printedPageLabel(job),
+        job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, documentLabel(job), printedPageLabel(job),
         jobDecisionBadge(job),
         job.reason?.replaceAll("_", " "), displayDate(job.createdAt),
       ]), term || decision ? "No recent jobs match these filters." : "No print jobs have been recorded.");
@@ -91,7 +90,7 @@ function createPrintActivity() {
           rows.map((job) => {
             const printer = element("div", job.printer);
             if (job.queueId !== job.printer) printer.append(element("small", job.queueId, "dashboard-printer-name"));
-            return [job.jobId, job.documentName, printer, job.pages, printedPageLabel(job), jobDecisionBadge(job),
+            return [job.jobId, documentLabel(job), printer, job.pages, printedPageLabel(job), jobDecisionBadge(job),
               displayDate(job.createdAt)];
           }), expanded ? "No personal print jobs match these filters." : "No personal print jobs have been recorded.");
         $("employee-history-pager").hidden = !expanded || (!employeeHistoryOffset && !result.hasNext);
@@ -118,7 +117,7 @@ function createPrintActivity() {
       metrics("personal-usage-metrics", [
         ["Department", data.department ?? "Unassigned"],
         ...(data.totals ? [
-          ["My Printed Pages", number.format(BigInt(data.totals.printedPages)), "Confirmed by Windows"],
+          ["My Printed Pages", number.format(BigInt(data.totals.printedPages)), confirmationDetail(data.totals)],
         ] : []),
       ]);
       const plans = data.quotas.map((quota) => {

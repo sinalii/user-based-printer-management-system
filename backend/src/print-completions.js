@@ -5,7 +5,7 @@ const { settleObservation } = require("./quota-accounting");
 
 // A Windows job number can be reused. Require a unique observation on this host,
 // printer and account, submitted before the completion. Never guess between jobs.
-async function applyCompletion(db, host, event) {
+async function applyCompletion(db, host, event, agentId = null, queueId = null) {
   const pages = Number(event.pages), number = Number(event.job);
   if (!Number.isInteger(pages) || pages < 1 || pages > 2147483647 ||
       !Number.isInteger(number) || number < 1 || !event.owner || !event.printer) return false;
@@ -16,9 +16,18 @@ async function applyCompletion(db, host, event) {
     WHERE lower(a."computerName")=lower($1) AND lower(q."windowsQueue")=lower($2)
       AND s."windowsJobId"=$3 AND s."submittedAt" BETWEEN $4::timestamptz - interval '24 hours' AND $4
       AND lower(btrim(s.owner))=lower(btrim($5))
-    LIMIT 2`, [host, event.printer, number, event.time, event.owner]);
+      AND ($6::text IS NULL OR a.id=$6) AND ($7::text IS NULL OR q.id=$7)
+    LIMIT 2`, [host, event.printer, number, event.time, event.owner, agentId, queueId]);
   if (rows.length !== 1) return false;
   await settleObservation(db, rows[0].agentId, number, rows[0].submitted, "Printed", pages);
+  const title = typeof event.documentName === "string" ? event.documentName.trim() : "";
+  if (title && title.length <= 1024 && !title.includes("\0") && title.toLowerCase() !== "print document") {
+    await db.query(`UPDATE "PrintJob" SET "documentName"=$4
+      WHERE "agentId"=$1 AND "windowsJobId"=$2 AND "submittedAt"=$3
+        AND "printedPages" IS NOT NULL
+        AND lower(btrim(COALESCE("documentName", ''))) IN ('', 'print document')`,
+    [rows[0].agentId, number, rows[0].submitted, title]);
+  }
   return true;
 }
 

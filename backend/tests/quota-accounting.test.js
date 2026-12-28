@@ -71,9 +71,9 @@ test("only confirmed pages settle once across overlapping plans", async t => {
     {employeeName: "guest", departmentName: "Unmapped team"},
   ]);
   const { recordObservation } = require("../src/agents");
-  const observe = (windowsJobId, status, pages, second) => recordObservation(client, "a", {
+  const observe = (windowsJobId, status, pages, second, documentName = "test") => recordObservation(client, "a", {
     windowsJobId, submittedAt: time, observedAt: "2026-12-15T18:32:0" + second + "Z",
-    owner: "alex", sourceComputerName: "PC1", documentName: "test", pages, status, present: true,
+    owner: "alex", sourceComputerName: "PC1", documentName, pages, status, present: true,
   }, new Date("2026-12-16"));
   const time = "2026-12-15T18:31:00Z";
   const key = n => "PC-" + n + "-" + (621355968000000000n + BigInt(Date.parse(time)) * 10000n);
@@ -114,6 +114,9 @@ test("only confirmed pages settle once across overlapping plans", async t => {
   assert.deepEqual(await adminTotals(), Array(2).fill({ used: 4, observedPages: 3 }));
   const event = { job: 1, printer: "Office", owner: "alex", pages: 3, time: "2026-12-15T18:32:00Z" };
   assert.equal(await applyCompletion(client,"PC",{ ...event, owner: "other" }), false);
+  assert.equal(await applyCompletion(client,"PC",event,"other","q"), false);
+  assert.equal(await applyCompletion(client,"PC",event,"a","other"), false);
+  assert.equal(await applyCompletion(client,"PC",event,"a","q"), true);
   assert.equal(await applyCompletion(client,"PC",event), true);
   assert.equal(await applyCompletion(client,"PC",event), true);
   await check(7,0);
@@ -167,6 +170,21 @@ test("only confirmed pages settle once across overlapping plans", async t => {
   await check(5,0);
   assert.equal((await decide(11, 5)).decision, "allow");
   assert.equal((await decide(12, 1)).decision, "block");
+  await check(5,5);
+  await observe(98, "Printing", 2, 1, "Print Document");
+  const completed = { ...event, job:98, pages:2, documentName:"Minutes.docx" };
+  assert.equal(await applyCompletion(client,"PC",completed,"other","q"), false);
+  const title = async () => (await db.query('SELECT "documentName" FROM "PrintJob" WHERE "windowsJobId"=98')).rows[0].documentName;
+  assert.equal(await title(), "Print Document");
+  await db.exec('UPDATE "PrinterQueue" SET "departmentId"=NULL; UPDATE "PrintJob" SET owner=\'guest98\' WHERE "windowsJobId"=98');
+  assert.equal(await applyCompletion(client,"PC",{ ...completed, owner:"guest98" },"a","q"), true);
+  assert.equal(await title(), "Minutes.docx");
+  await observe(98, "Deleted", 2, 2, "Print Document");
+  assert.equal(await title(), "Minutes.docx");
+  await observe(99, "Printing", 9, 1);
+  await db.exec('UPDATE "PrintJob" SET owner=\'guest99\' WHERE "windowsJobId"=99; UPDATE "PrinterQueue" SET "departmentId"=NULL');
+  assert.equal(await applyCompletion(client,"PC",{ ...event, job:99, owner:"guest99", pages:2 },"a","q"), true);
+  assert.equal((await db.query('SELECT "printedPages" FROM "PrintJob" WHERE "windowsJobId"=99')).rows[0].printedPages, 2);
   await check(5,5);
 });
 

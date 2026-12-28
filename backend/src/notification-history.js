@@ -34,10 +34,9 @@ async function syncHistory(db, user, items) {
         SELECT FROM "DashboardNotification" current_alert
         WHERE current_alert."userId" = $1 AND current_alert.scope = $2
           AND current_alert."activeKey" = alerts.key AND current_alert.payload = alerts.payload
-          AND current_alert."lastSeen" >= now() - interval '1 day'
       )
       ON CONFLICT ("userId", scope, "activeKey") DO UPDATE
-        SET payload = EXCLUDED.payload, "lastSeen" = now()`,
+        SET payload = EXCLUDED.payload`,
       [user.id, scope, JSON.stringify(active)]);
   }
   const { rows } = await db.query(`SELECT id, payload, "createdAt", "readAt", "activeKey" IS NOT NULL AS active
@@ -76,8 +75,7 @@ async function markRead(db, user, ids) {
 
 async function cleanHistory(db) {
   await db.query(`DELETE FROM "DashboardNotification"
-    WHERE ("activeKey" IS NULL AND "createdAt" < now() - interval '30 days')
-       OR "lastSeen" < now() - interval '30 days'`);
+    WHERE "activeKey" IS NULL AND "createdAt" < now() - interval '30 days'`);
 }
 
 module.exports = { notificationFeed, markRead, cleanHistory, syncHistory };

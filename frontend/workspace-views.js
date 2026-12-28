@@ -130,7 +130,7 @@ function monitorActiveQueue(active) {
           const status = badge(job.state);
           status.title = job.live ? job.status || "In queue" : "Agent offline or unable to read the queue";
           return [displayDate(job.submittedAt), job.printer, job.windowsJobId, job.owner, job.sourceComputerName,
-            job.documentName, job.pages, status];
+            documentLabel(job), job.pages, status];
         }), "No active print jobs reported.");
       text("queue-check", "Last checked " + new Date().toLocaleTimeString("en-GB", { timeZone: portalConfig.timeZone }) + " SLT");
     } catch (error) {
@@ -160,10 +160,10 @@ function renderQuotaSummary({ admin, executive }) {
     employee.type = "button";
     employee.setAttribute("aria-haspopup", "dialog");
     employee.addEventListener("click", () => employeeActivity.showContribution(item));
-    return [item.department, employee, number.format(item.jobs), number.format(BigInt(item.printedPages))];
+    return [item.department, employee, number.format(item.jobs), number.format(BigInt(item.printedPages)), number.format(item.unconfirmedJobs ?? 0)];
   });
-  table("print-contributions", ["Department", "Employee", "Jobs", "Printed pages"],
-    rows, "No print decisions recorded this month.");
+  table("print-contributions", ["Department", "Employee", "Jobs", "Printed pages", "Unconfirmed jobs"],
+    rows, "No print jobs recorded this month.");
   for (const row of $("print-contributions").querySelectorAll("tbody tr")) {
     row.addEventListener("click", event => {
       if (!event.target.closest("button")) row.querySelector("button").click();
@@ -180,10 +180,10 @@ function renderDepartmentOverview({ manager, employee, executive }) {
   if (manager) renderManagerMetrics(department, activeQuotas, today, printers);
   else if (employee) renderEmployeeMetrics(department);
   else if (!executive) {
-    metrics("metrics", dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages))]] : []);
+    metrics("metrics", dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages)), confirmationDetail(dashboard.totals)]] : []);
   }
   renderActivePlans(activeQuotas);
-  renderDepartmentPrinters(printers, role);
+  renderDepartmentPrinters(printers, role, hasGrant(dashboard, "printjobs.view_department", "printjobs.view_all", "reports.view_department", "reports.view_all"));
 }
 
 function renderManagerMetrics(departmentName, activeQuotas, today, printers) {
@@ -194,8 +194,9 @@ function renderManagerMetrics(departmentName, activeQuotas, today, printers) {
   metrics("metrics", [
     ...(hasGrant(dashboard, "printers.view") ? [["Department Printers", printerCount, "Assigned to your department", "printer"]] : []),
     ["Monthly Print Quota", monthly ? number.format(monthly.allocated) : "No active plan", "Shared across department printers", "check"],
+    ...(dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages)), confirmationDetail(dashboard.totals), "printer"]] : []),
     ...(monthly ? [
-      ["Quota Used", number.format(monthly.used), "Pages printed this month", "chart"],
+      ["Quota Used", number.format(monthly.used), "Pages charged to the monthly plan", "chart"],
       ["Remaining Quota", number.format(monthly.allocated - monthly.used - (monthly.reserved ?? 0)), "Pages remaining in the monthly plan", "file"],
     ] : []),
   ]);
@@ -205,7 +206,7 @@ function renderEmployeeMetrics(department) {
   const totals = dashboard.personalTotals;
   metrics("metrics", [
     ...(totals ? [
-      ["My Printed Pages", number.format(BigInt(totals.printedPages)), "Confirmed by Windows", "printer"],
+      ["My Printed Pages", number.format(BigInt(totals.printedPages)), confirmationDetail(totals), "printer"],
     ] : []),
     ["Department", department ?? (dashboard.managedDepartmentId == null ? "Unassigned" : "Assigned"), "Shared quota department", "building"],
   ]);
@@ -222,16 +223,16 @@ function renderActivePlans(activeQuotas) {
   $("quota-meter").replaceChildren(...(activeBars.length ? activeBars : [element("p", "No active department quota to display.", "empty")]));
 }
 
-function renderDepartmentPrinters(printers, role) {
+function renderDepartmentPrinters(printers, role, showVolume = false) {
   text("printer-panel-title", role === "executive" ? "Company printers" : "Department printers");
   if (role === "manager") {
-    table("printers", ["Printer", "Status", "Last used (SLT)"],
+    table("printers", ["Printer", "Status", ...(showVolume ? ["Printed pages", "Unconfirmed jobs"] : []), "Last used (SLT)"],
       printers.map((printer) => [printer.name,
-        printerBadge(printer),
+        printerBadge(printer), ...(showVolume ? [number.format(BigInt(printer.pages)), number.format(printer.unconfirmedJobs ?? 0)] : []),
         printer.lastActivity ? displayDate(printer.lastActivity) : "No recorded use"]),
     "No printers are assigned to this department.");
-  } else table("printers", ["Printer", "Jobs", "Printed pages", "Last activity (SLT)", ...(role === "executive" ? ["Availability"] : [])],
-    printers.map((printer) => [printer.name, number.format(printer.jobs), number.format(BigInt(printer.pages)),
+  } else table("printers", ["Printer", "Jobs", "Printed pages", "Unconfirmed jobs", "Last activity (SLT)", ...(role === "executive" ? ["Availability"] : [])],
+    printers.map((printer) => [printer.name, number.format(printer.jobs), number.format(BigInt(printer.pages)), number.format(printer.unconfirmedJobs ?? 0),
       displayDate(printer.lastActivity), ...(role === "executive" ? [printer.healthy ? "Available" : "Unavailable"] : [])]),
     "No printers in this workspace.");
 }

@@ -37,6 +37,37 @@ function renderAdminAnalytics() {
   renderSystemSettings(adminData.analytics);
 }
 
+function printerActions(printer) {
+  const group = element("div", "");
+  group.className = "printer-actions";
+  const disabled = adminData.discoveries?.find(r => r.queueId === printer.id && r.status === "disabled");
+  const reconnect = !printer.canDisconnect && disabled;
+  for (const label of [reconnect ? "Reconnect" : "Disconnect", "Delete"]) {
+    const button = element("button", label);
+    button.type = "button";
+    button.disabled = label === "Disconnect" && !printer.canDisconnect;
+    button.setAttribute("aria-label", label + " " + printer.name);
+    button.onclick = async () => {
+      const message = label === "Delete" ? "Remove it from inventory and revoke agent access. Print history will be kept."
+        : label === "Reconnect" ? "Resume monitoring on " + disabled.host + "."
+        : "Stop monitoring on all linked PCs." + (adminData.discoveries?.some(r => r.queueId === printer.id && r.status === "approved")
+          ? "" : " Reconnecting requires provisioning the agent again.");
+      if (!confirm(label + " " + printer.name + "?\n\n" + message)) return;
+      const path = "/printers/" + encodeURIComponent(printer.id);
+      group.inert = true;
+      try {
+        if (label === "Reconnect") await decidePrinter(disabled, "enable");
+        else if (label === "Delete") await request(adminPath(path), { method: "DELETE" });
+        else await request(adminPath(path + "/disconnect"), { method: "POST", body: {} });
+        await load();
+      } catch (error) { alert(error.message); }
+      finally { group.inert = false; }
+    };
+    group.append(button);
+  }
+  return group;
+}
+
 function renderPrinterAnalytics({ printers, assigned, printedPages, printerUsage, departmentTotals }) {
   metrics("printer-metrics", [
     ["Registered printers", printers.length], ["Printers assigned to departments", assigned],
@@ -44,8 +75,9 @@ function renderPrinterAnalytics({ printers, assigned, printedPages, printerUsage
   ]);
   usageBars("printer-utilization-chart", printerUsage, "Register a printer to see its print volume.");
   usageBars("department-usage-chart", departmentTotals, "No departments or department print activity to display.");
-  table("printer-analytics", ["Printer ID", "Name", "Status", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
-    printers.map((p) => [p.id, p.name, printerBadge(p), p.location, p.windowsQueue, p.hosts, p.registeredAgents,
+  const manage = dashboard.role === "admin" && hasGrant(dashboard, "printers.manage") && hasGrant(dashboard, "agents.manage");
+  table("printer-analytics", ["Name", "Status", ...(manage ? ["Actions"] : []), "Printer ID", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
+    printers.map((p) => [p.name, printerBadge(p), ...(manage ? [printerActions(p)] : []), p.id, p.location, p.windowsQueue, p.hosts, p.registeredAgents,
       printedPages ? Math.round(Number(p.pages) / printedPages * 100) + "%" : null]), "No printer queues are registered.");
   const registered = printers.filter(p => {
     const bindings = adminData.discoveries?.filter(r => r.queueId === p.id);
@@ -72,7 +104,7 @@ function renderReportMetrics({ approvalCounts, managerCount, requestCount, pendi
     ["Rejected", approvalCounts.rejected ?? 0], ["Pending manager requests", managerCount],
   ]);
   metrics("report-metrics", [
-    ["Pages printed", number.format(BigInt(adminData.totals.pages))], ["Blocked jobs", number.format(BigInt(adminData.totals.blocked))],
+    ["Pages printed", number.format(BigInt(adminData.totals.pages)), confirmationDetail(adminData.totals)], ["Blocked jobs", number.format(BigInt(adminData.totals.blocked))],
     ["Quota requests", number.format(requestCount)],
     ["Recent audit events", number.format(adminData.audit.length)],
   ]);

@@ -26,7 +26,7 @@ test("notifications enforce role, grants, department, requester and system setti
       (1,1,7,'approved','A',10,now()), (2,1,8,'rejected','A',15,now()),
       (3,2,7,'approved','B',20,now()), (4,1,7,'pending','A',5,null),
       (5,1,7,'rejected','A',20,now()-interval '31 days');
-    CREATE TABLE "PrinterQueue"(id int, name text);
+    CREATE TABLE "PrinterQueue"(id int, name text, "deletedAt" timestamptz);
     CREATE TABLE "WindowsAgent"(id text,"queueId" int,"lastSeen" timestamptz,"queueHealthy" boolean);
     INSERT INTO "PrinterQueue" VALUES (1,'Offline'), (2,'Healthy');
     INSERT INTO "WindowsAgent" VALUES ('a',2,now(),true);
@@ -97,6 +97,8 @@ test("read state survives polls, isolates users and scopes, and preserves new al
   await db.exec('CREATE TABLE "User"(id int PRIMARY KEY); INSERT INTO "User" VALUES (1),(2)');
   await db.exec(require("node:fs").readFileSync(require.resolve(
     "../prisma/migrations/20261218080000_notification_history/migration.sql"), "utf8"));
+  await db.exec(require("node:fs").readFileSync(require.resolve(
+    "../prisma/migrations/20261223090000_remove_notification_last_seen/migration.sql"), "utf8"));
   const a = { id: 1, role: "manager", departmentId: 3, permissions: ["quotas.request"] };
   const b = { ...a, id: 2 };
   const alert = id => ({ key: String(id), target: "request", title: "Request", id });
@@ -117,5 +119,9 @@ test("read state survives polls, isolates users and scopes, and preserves new al
   await db.exec(`UPDATE "DashboardNotification" SET "createdAt"=now()-interval '31 days'`);
   await cleanHistory(db);
   assert.equal((await poll(a, [])).length, 0);
-  assert.equal((await poll(b, [1])).length, 1);
+  assert.deepEqual((await db.query('SELECT id FROM "DashboardNotification"')).rows,
+    [{ id: other[0].notificationId }]);
+  const updated = await syncHistory(db, b, [{ ...alert(1), title: "Updated" }]);
+  assert.equal(updated[0].notificationId, other[0].notificationId);
+  assert.equal(updated[0].title, "Updated");
 });

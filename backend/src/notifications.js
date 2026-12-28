@@ -43,7 +43,7 @@ async function notifications(pool, user) {
   if ((admin || executive) && (may("printers.view") || may("printers.manage"))) {
     const { rows } = await pool.query(
       `SELECT q.id, q.name, count(a.id)::int AS agents FROM "PrinterQueue" q
-       LEFT JOIN "WindowsAgent" a ON a."queueId" = q.id GROUP BY q.id, q.name
+       LEFT JOIN "WindowsAgent" a ON a."queueId" = q.id WHERE q."deletedAt" IS NULL GROUP BY q.id, q.name
        HAVING NOT COALESCE(bool_or(a."lastSeen" >= now() - interval '90 seconds' AND a."queueHealthy"), false)
        ORDER BY q.name`);
     if (admin) {

@@ -385,6 +385,10 @@ progress { width: 100%; height: 14px; accent-color: var(--brand); }
 .quota-active-plan + .quota-active-plan { border-top: 1px solid var(--line); padding-top: .75rem; }
 .quota-overview-usage { display: grid; gap: .45rem; align-content: center; min-height: 9rem; }
 .table { overflow-x: auto; margin-top: .85rem; }
+.printer-actions { display: flex; gap: .35rem; }
+.printer-actions button { padding: .28rem .5rem; border-radius: 6px; font-size: .76rem; color: var(--brand); }
+.printer-actions button:last-child { color: #ac2635; border-color: #efc5cc; }
+.printer-actions button:last-child:hover { background: #fff1f2; border-color: #ac2635; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th, td { padding: .72rem .65rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: #f1f6fd; color: var(--muted); font-size: .79rem; white-space: nowrap; }

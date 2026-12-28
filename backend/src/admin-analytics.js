@@ -1,4 +1,4 @@
-const { employeeKey, printHistory } = require("./print-history");
+const { unconfirmedJobs, employeeKey, printHistory } = require("./print-history");
 const { randomUUID } = require("node:crypto");
 const { requirePermission } = require("./user-admin");
 const { departmentScope, has } = require("./access-control");
@@ -53,8 +53,9 @@ function registerAdminAnalytics(router, pool) {
              count(*) OVER by_employee AS jobs,
              COALESCE(sum("printedPages") OVER by_employee, 0) AS printed,
              COALESCE(sum(pages) FILTER (WHERE decision IN ('allow', 'observed')
-               AND "printedPages" IS NULL) OVER by_employee, 0) AS unconfirmed
-      FROM activity WINDOW by_employee AS (PARTITION BY employee)
+               AND "printedPages" IS NULL) OVER by_employee, 0) AS unconfirmed,
+             ${unconfirmedJobs} OVER by_employee AS "unconfirmedJobs"
+      FROM activity j WINDOW by_employee AS (PARTITION BY employee)
       ORDER BY employee, "createdAt" DESC, "queueId", "jobId"
       )
       SELECT * FROM latest ORDER BY "createdAt" DESC, employee`);
@@ -203,7 +204,7 @@ async function adminAnalytics(pool, user) {
       (SELECT count(*)::int FROM "PrintJob"
        WHERE "submittedAt" >= (${today}::timestamp AT TIME ZONE 'Asia/Colombo')
          AND "submittedAt" < ((${today} + 1)::timestamp AT TIME ZONE 'Asia/Colombo')) AS jobs,
-      COALESCE(sum(j."printedPages"), 0) AS printed,
+      COALESCE(sum(j."printedPages"), 0) AS printed, ${unconfirmedJobs} AS "unconfirmedJobs",
       count(*) FILTER (WHERE j.decision = 'block')::int AS blocked,
       count(*) FILTER (WHERE j.decision = 'hold')::int AS held,
       count(*) FILTER (WHERE j.reason IN ('quota_exceeded', 'quota_not_configured'))::int AS "quotaExceptions"
@@ -212,7 +213,7 @@ async function adminAnalytics(pool, user) {
         string_agg(DISTINCT a."computerName", ', ' ORDER BY a."computerName") AS hosts,
         string_agg(a.id, ', ' ORDER BY a.id) AS "registeredAgents"
       FROM "PrinterQueue" q LEFT JOIN "WindowsAgent" a ON a."queueId" = q.id
-      WHERE ($1::int[] IS NULL OR q."departmentId" = ANY($1)) GROUP BY q.id`,
+      WHERE q."deletedAt" IS NULL AND ($1::int[] IS NULL OR q."departmentId" = ANY($1)) GROUP BY q.id`,
       [managePrinters ? null : departmentScope(user)]),
     run(allJobs, `WITH volume AS (
         SELECT ${jobDay} AS day, sum(j."printedPages") AS pages
@@ -225,7 +226,7 @@ async function adminAnalytics(pool, user) {
       ORDER BY days.ago DESC`),
     run(allJobs, `SELECT COALESCE(d.name, j."departmentName") AS department,
         count(*) FILTER (WHERE j.decision <> 'observed')::int AS jobs,
-        COALESCE(sum(j."printedPages"), 0) AS pages,
+        COALESCE(sum(j."printedPages"), 0) AS pages, ${unconfirmedJobs} AS "unconfirmedJobs",
         COALESCE(sum(j."printedPages") FILTER (WHERE ${jobDay} = ${today}), 0) AS "pagesToday"
       FROM ${printHistory} j LEFT JOIN "SiteDepartment" d ON d.id = j."departmentId"
       WHERE ${jobDay} BETWEEN ${today} - 29 AND ${today} GROUP BY 1 ORDER BY pages DESC, department`),

@@ -68,7 +68,7 @@ async function provision() {
       const hash = createHash("sha256").update(token).digest("hex");
       const result = await client.query(
         `INSERT INTO "WindowsAgent" (id, "computerName", "queueId", "tokenHash")
-         SELECT $1, $2, id, $4 FROM "PrinterQueue" WHERE id = $3
+         SELECT $1, $2, id, $4 FROM "PrinterQueue" WHERE id = $3 AND "deletedAt" IS NULL
          ON CONFLICT (id) DO UPDATE SET "tokenHash" = EXCLUDED."tokenHash"
          WHERE lower("WindowsAgent"."computerName") = lower(EXCLUDED."computerName")
            AND "WindowsAgent"."queueId" = EXCLUDED."queueId"`,

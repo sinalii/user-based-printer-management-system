@@ -43,10 +43,49 @@ internal sealed class Setup : Form
                     "Agent removed. Windows could not schedule cleanup of the installer files.", "PrintPilot");
                 return;
             }
+            var installed = new Package("Discovery");
+            if (installed.IsInstalled())
+            {
+                if (MessageBox.Show("Update the existing PrintPilot agent on this PC? Finish active print jobs first. Setup will enable Windows print logging and restart the service if running. Registration and queue settings will be kept.",
+                    "Update PrintPilot Agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    installed.Update();
+                    OfferDocumentLogging();
+                    MessageBox.Show("PrintPilot Agent updated. Registration and settings were preserved.", "PrintPilot");
+                }
+                return;
+            }
 #endif
             Application.Run(new Setup());
         }
         catch (Exception e) { MessageBox.Show(e.Message, "PrintPilot setup", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    static void OfferDocumentLogging()
+    {
+        const string path = @"SOFTWARE\Policies\Microsoft\Windows NT\Printers";
+        const string value = "ShowJobTitleInEventLogs";
+        try
+        {
+            using (var current = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(path))
+            {
+                object setting = current == null ? null : current.GetValue(value);
+                if (setting != null)
+                {
+                    if (!Object.Equals(setting, 1))
+                        MessageBox.Show("Windows policy disables document names in print logs. PrintPilot will use available queue titles.", "PrintPilot");
+                    return;
+                }
+            }
+            if (MessageBox.Show("Include document names in the Windows print log for all printers on this PC? Anyone with access to that log can see these names. PrintPilot uses them to identify jobs when the queue shows a generic title. This setting stays enabled after uninstall.",
+                "PrintPilot document names", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            using (var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(path))
+                if (key.GetValue(value) == null) key.SetValue(value, 1, Microsoft.Win32.RegistryValueKind.DWord);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show("Agent installed. Could not enable Windows document name logging. " + error.Message, "PrintPilot");
+        }
     }
 
     static void Add(Control parent, Control child, int x, int y, int w, int h)
@@ -126,7 +165,7 @@ internal sealed class Setup : Form
         {
             Add(body, new Label { Text = "This PC    /    " + Environment.MachineName +
                 "\n\nInstall on the Windows computer that hosts the printer queue. No domain membership or prior registration is required." +
-                "\n\nHave your HTTPS server address ready. The service starts with Windows and runs without an employee password." }, 0, 8, 504, 210);
+                "\n\nHave your HTTPS server address ready. Setup enables Windows print logging to confirm page counts." }, 0, 8, 504, 210);
             note.Text = "The agent reports job metadata including document names, usernames and page counts. It does not upload document contents.";
         }
         if (index == 1)
@@ -212,6 +251,31 @@ internal sealed class Setup : Form
         return queue;
     }
 
+    internal static void CheckServer(string address, HttpClient client)
+    {
+        try
+        {
+            using (var response = client.GetAsync(address + "/health").GetAwaiter().GetResult())
+            {
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    throw new InvalidOperationException("Server refused this network (HTTP 403). Connect to the server's office subnet and retry.");
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException("PrintPilot health check failed (HTTP " + (int)response.StatusCode + "). Check the server.");
+                var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                var health = new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,string>>(body);
+                string status;
+                if (health == null || !health.TryGetValue("status", out status) || status != "ok")
+                    throw new InvalidOperationException("The server did not return a healthy PrintPilot response.");
+            }
+        }
+        catch (Exception error)
+        {
+            if (!(error is TaskCanceledException || error is HttpRequestException)) throw;
+            throw new InvalidOperationException("Cannot reach " + address + ". Check the server, firewall (TCP " +
+                new Uri(address).Port + ") and certificate. " + error.GetBaseException().Message, error);
+        }
+    }
+
     async void Advance(object sender, EventArgs args)
     {
         if (busy) return;
@@ -248,8 +312,19 @@ internal sealed class Setup : Form
             string secret = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
             config = Validate(server.Text.Trim(), Guid.NewGuid().ToString("N"), secret);
             config.discover = true;
+#if PILOT_HTTPS
+            note.Text = "Checking the PrintPilot server before installation...";
+            await Task.Run(() => {
+                using (var http = ApiClient.CreateTransport(secret))
+                {
+                    http.DefaultRequestHeaders.Authorization = null;
+                    CheckServer(config.server, http);
+                }
+            });
+#endif
             note.Text = "Installing the service and sending the printer inventory...";
             await Task.Run(() => new Package("Discovery").Install(config, secret));
+            OfferDocumentLogging();
             ShowPage(3);
 #endif
         }
@@ -262,7 +337,7 @@ internal sealed class Setup : Form
 #else
                 "Connection failed. Check the HTTPS address, certificate trust and server availability. " + e.Message :
 #endif
-                e.GetBaseException().Message;
+                e is InvalidOperationException ? e.Message : e.GetBaseException().Message;
         }
         finally { busy = false; next.Enabled = back.Enabled = body.Enabled = true; }
     }

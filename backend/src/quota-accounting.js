@@ -58,9 +58,8 @@ async function settleObservation(db, agentId, windowsJobId, submittedAt, status,
     const { rows: [history] } = await db.query(`
       SELECT "departmentId", to_char("createdAt" AT TIME ZONE 'Asia/Colombo','YYYY-MM-DD') AS day
       FROM ${accountingHistory} j WHERE "queueId"=$1 AND "jobId"=$2`, key);
-    if (!history?.departmentId) return;
-    ids = await lockPlans(db, history.departmentId, history.day);
-    if (!ids.length) return;
+    // A Windows completion is still valid when no quota applies.
+    ids = history?.departmentId ? await lockPlans(db, history.departmentId, history.day) : [];
   }
   const printed = state === "printed" ? pages : 0;
   const result = await db.query(`UPDATE "DepartmentQuota"

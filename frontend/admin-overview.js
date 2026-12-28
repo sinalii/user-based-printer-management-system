@@ -14,11 +14,12 @@ function renderAdminOverview(printers, pending) {
   renderQueueHealth(health);
   renderQuotaUtilization(activity, executive);
   if (executive) {
-    const pagesByDepartment = new Map(departmentUsage.map(({ department, pages }) => [department, pages]));
-    table("executive-dept-table", ["Department", "Printers", "Printed Pages"],
+    const pagesByDepartment = new Map(departmentUsage.map(row => [row.department, row]));
+    table("executive-dept-table", ["Department", "Printers", "Printed pages (30 days)", "Unconfirmed jobs (30 days)"],
       adminData.departments.map(({ name, printers }) => [
         name, showPrinters ? number.format(Number(printers)) : null,
-        showVolume ? number.format(BigInt(pagesByDepartment.get(name) ?? 0)) : null,
+        showVolume ? number.format(BigInt(pagesByDepartment.get(name)?.pages ?? 0)) : null,
+        showVolume ? number.format(Number(pagesByDepartment.get(name)?.unconfirmedJobs ?? 0)) : null,
       ]), "No departments have been configured.");
   }
   renderPrintVolume(activity);
@@ -51,7 +52,7 @@ function renderOverviewHeader(access, health, today, pending) {
       ["Total Printers", number.format(total), "Registered queues"],
       ["Available / Unmonitored / Attention", [healthy, unmonitored, attention].map((count) => number.format(count)).join(" / "), "Reported queue status"],
     ] : []),
-    ...(showVolume ? [["Pages Printed Today", number.format(BigInt(today.printed ?? 0)), "Confirmed by Windows"]] : []),
+    ...(showVolume ? [["Pages Printed Today", number.format(BigInt(today.printed ?? 0)), confirmationDetail(today)]] : []),
     ...(showPending ? [["Pending Approvals", number.format(pending), executive && !hasGrant(dashboard, "managers.review") ?
       "Quota requests" : "Quota and account requests"]] : []),
   ]);
@@ -123,8 +124,8 @@ function renderTodayMetrics(today, showVolume) {
   $("dashboard-today-metrics").closest("section").hidden = !showVolume;
   metrics("dashboard-today-metrics", [
     ["Observed jobs", number.format(today.jobs)], dashboard.role === "admin"
-      ? ["Total pages printed", number.format(BigInt(today.printed ?? 0)), null, "chart", () => employeeActivity.showToday(today.printed)]
-      : ["Printed pages", number.format(BigInt(today.printed ?? 0))],
+      ? ["Total pages printed", number.format(BigInt(today.printed ?? 0)), confirmationDetail(today), "chart", () => employeeActivity.showToday(today.printed)]
+      : ["Printed pages", number.format(BigInt(today.printed ?? 0)), confirmationDetail(today)],
     ["Blocked jobs", number.format(today.blocked)], ["Held jobs", number.format(today.held)],
   ]);
 }

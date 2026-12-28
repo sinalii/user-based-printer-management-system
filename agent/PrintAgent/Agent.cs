@@ -58,6 +58,7 @@ internal sealed class Agent
             var holding = string.IsNullOrWhiteSpace(config.outputPrinterName) ? null :
                 new HeldPrintJobs(config, directory, Log);
             bool queueHealthy = false;
+            var completions = new PrintCompletions();
             while (!stop.IsCancellationRequested)
             {
                 bool checkIn = DateTime.UtcNow >= nextHeartbeat;
@@ -78,7 +79,11 @@ internal sealed class Agent
                 if (checkIn && !string.IsNullOrWhiteSpace(config.queueId) && !stop.IsCancellationRequested)
                     SendHeartbeat(client, queueHealthy, stop);
                 if (checkIn)
+                {
+                    if (!once && !stop.IsCancellationRequested)
+                        completions.Poll(client, config.queueId, config.printerName, stop, Log);
                     nextHeartbeat = DateTime.UtcNow.AddSeconds(30);
+                }
 
                 if (!stop.IsCancellationRequested)
                     outbox.Upload(client, stop);
