@@ -91,6 +91,32 @@ test("manager badges and admin overview distinguish agent and queue states", () 
   app.renderAdminOverview(printers, 0);
 });
 
+test("admin site chart separates matching department names and handles zero confirmed usage", () => {
+  const filters = { elements: { site: {}, departmentId: {}, queueId: {} } };
+  const root = { addEventListener() {}, getElementById: () => filters };
+  const host = { attachShadow: () => root, replaceChildren() {} };
+  const dashboard = { role: "admin", permissions: ["printers.manage", "printjobs.view_all"] };
+  const sites = [{ name: "North" }, { name: "South" }, { name: "Empty" }];
+  const departments = sites.slice(0, 2).map(({ name }, id) =>
+    ({ id, site: name, name: name + ".IT", localName: "IT" }));
+  const app = portal({ dashboard, adminData: { analytics: {}, departments, sites },
+    document: { getElementById: () => host }, clearTimeout() {} });
+  app.renderOverviewHeader = () => {};
+  const printers = [
+    { departmentId: 0, name: "<Office>", printedThisMonth: 3 },
+    { departmentId: 0, name: "Desk", printedThisMonth: 1 },
+    { departmentId: 1, name: "Other", printedThisMonth: 6 },
+  ];
+  app.renderAdminOverview(printers, 0);
+  assert.match(root.innerHTML, /75%/);
+  assert.match(root.innerHTML, /&lt;Office&gt;/);
+  assert.doesNotMatch(root.innerHTML, />Other</);
+  assert.match(root.innerHTML, /South\.IT/);
+  assert.match(root.innerHTML, /Empty<small>0 depts/);
+  app.renderAdminOverview([], 0);
+  assert.doesNotMatch(root.innerHTML, /NaN|Infinity/);
+});
+
 test("document labels preserve specific titles without guessing a filename", () => {
   const app = portal();
   assert.equal(app.documentLabel({ documentName: "Minutes.docx" }), "Minutes.docx");
@@ -386,10 +412,6 @@ test("admin audit viewing and report downloads have separate routes", () => {
   assert.equal(pages().reports[0], "Reports");
   dashboard.permissions = ["reports.export", "reports.view_department"];
   assert.ok(pages().reports);
-  dashboard.role = "executive";
-  dashboard.permissions = ["audit.view"];
-  assert.equal(pages().audit, undefined);
-  assert.equal(pages().reports[0], "Reports & Audit");
 });
 
 test("admin insights show actionable counts, valid destinations and empty states", () => {

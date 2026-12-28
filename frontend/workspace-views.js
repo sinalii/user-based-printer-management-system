@@ -1,27 +1,26 @@
-function renderWorkspaceHeader({ manager, employee, executive }) {
+function renderWorkspaceHeader({ manager, employee }) {
   const { username, role } = dashboard;
   const workspace = $("workspace");
   $("sidebar-toggle").hidden = role !== "admin";
   workspace.classList.toggle("manager-workspace", manager);
   workspace.classList.toggle("employee-workspace", employee);
-  workspace.classList.toggle("executive-workspace", executive);
-  workspace.classList.toggle("single-page-workspace", manager || employee || executive);
+  workspace.classList.toggle("single-page-workspace", manager || employee);
   $("manager-hero").hidden = !manager;
   $("employee-hero").hidden = !employee;
   if (employee) text("employee-greeting", "Welcome, " + (dashboard.displayName || username) + ".");
   $("manager-printer-count").hidden = !manager;
   $("manager-quota-context").hidden = !manager;
-  $("manager-jobs-count").hidden = !(manager || executive);
+  $("manager-jobs-count").hidden = !(manager);
   text("quota-summary-title", employee ? "Department Quota Summary" : manager ? "Department Print Quota" : "Active Department Quotas");
-  text("print-activity-title", manager ? "Daily Print Activity" : executive ? "Employee Print Activity" : "Recent print jobs");
+  text("print-activity-title", manager ? "Daily Print Activity" : "Recent print jobs");
   text("quota-requests-title", manager ? "Quota Increase Requests" : "Quota Approval Queue");
-  $("activity").classList.toggle("dashboard-employee-activity", manager || executive);
+  $("activity").classList.toggle("dashboard-employee-activity", manager);
   text("username", username);
   text("avatar", username.charAt(0).toUpperCase());
   text("role", roleLabels[role]);
 }
 
-function renderNavigation({ admin, manager, employee, executive, canRequest, canApprove, canReviewAccounts }) {
+function renderNavigation({ admin, manager, employee, canRequest, canApprove, canReviewAccounts }) {
   $("approvals-nav").hidden = !canRequest && !canApprove && !canReviewAccounts;
   $("usage-export").hidden = admin || manager || employee || !canExportUsage(dashboard);
   const profileContainer = document.querySelector(admin ? ".sidebar" : ".page-heading-actions");
@@ -33,11 +32,10 @@ function renderNavigation({ admin, manager, employee, executive, canRequest, can
   text("approvals-nav", admin ? "Approvals" : "Quota requests");
   $("workspace-nav").classList.toggle("grouped-nav", admin);
   document.querySelectorAll(".admin-only").forEach((node) => { node.hidden = !admin; });
-  $("organisation-hero").hidden = !admin && !executive;
-  $("organisation-analytics").hidden = !admin && !executive;
+  $("organisation-hero").hidden = !admin;
+  $("organisation-analytics").hidden = !admin;
+  $("overview-dashboard").hidden = true;
   $("organisation-recent-jobs").hidden = !admin || !hasGrant(dashboard, "printjobs.view_all");
-  $("executive-activity-link").hidden = !executive || !hasGrant(dashboard, ...jobGrants);
-  $("executive-dept-overview").hidden = !executive || !hasGrant(dashboard, "departments.view");
   for (const [page, codes] of Object.entries(managementPages)) {
     const allowed = hasGrant(dashboard, ...codes);
     const link = document.querySelector('[data-page="' + page + '"]');
@@ -56,7 +54,7 @@ function renderNavigation({ admin, manager, employee, executive, canRequest, can
   });
 }
 
-function renderPanelAccess({ admin, manager, executive, canApprove, canReviewAccounts, canSeeAllJobs }) {
+function renderPanelAccess({ admin, manager, canApprove, canReviewAccounts, canSeeAllJobs }) {
   for (const id of ["job-period", "job-department", "job-printer"]) {
     $(id).closest("label").hidden = manager || !canSeeAllJobs;
   }
@@ -74,8 +72,8 @@ function renderPanelAccess({ admin, manager, executive, canApprove, canReviewAcc
   $("agent-table").closest("section").hidden = !hasGrant(dashboard, "agents.view");
   $("observations").closest("section").hidden = !admin || !hasGrant(dashboard, "agents.view");
   $("quota-history").hidden = admin;
-  $("quota-summary").hidden = admin || executive;
-  $("printers-panel").hidden = admin || executive || !dashboard.permissions.includes("printers.view");
+  $("quota-summary").hidden = admin;
+  $("printers-panel").hidden = admin || !dashboard.permissions.includes("printers.view");
 }
 
 function renderReportLinks() {
@@ -145,7 +143,7 @@ function monitorActiveQueue(active) {
   refreshQueue();
 }
 
-function renderQuotaSummary({ admin, executive }) {
+function renderQuotaSummary({ admin }) {
   const { departments, quotas } = dashboard;
   $("quota-form").elements.departmentId.replaceChildren(...(adminData?.departments ?? departments)
     .map(({ id, name }) => new Option(name, id)));
@@ -153,7 +151,7 @@ function renderQuotaSummary({ admin, executive }) {
   table("quotas", ["Department", "Period", "Start Date", "End Date", "Quota Usage"],
     quotas.map((quota) => [quota.department, quotaPeriodLabel(quota.period), quota.startDate, quota.endDate,
       quotaUsageBar(quota, quota.department + " quota")]), "No quotas have been configured.");
-  $("contribution-panel").hidden = admin || executive || dashboard.totals === null;
+  $("contribution-panel").hidden = admin || dashboard.totals === null;
   if ($("contribution-panel").hidden) return;
   const rows = dashboard.contributions.map(item => {
     const employee = element("button", item.employee, "employee-log-link");
@@ -171,7 +169,7 @@ function renderQuotaSummary({ admin, executive }) {
   }
 }
 
-function renderDepartmentOverview({ manager, employee, executive }) {
+function renderDepartmentOverview({ manager, employee }) {
   const { printers, departments, quotas, role } = dashboard;
   const today = dayFormat.format(new Date());
   const activeQuotas = quotas.filter((quota) => quotaPlanActive(quota, today));
@@ -179,7 +177,7 @@ function renderDepartmentOverview({ manager, employee, executive }) {
     activeQuotas.find((quota) => quota.departmentId === dashboard.managedDepartmentId)?.department;
   if (manager) renderManagerMetrics(department, activeQuotas, today, printers);
   else if (employee) renderEmployeeMetrics(department);
-  else if (!executive) {
+  else {
     metrics("metrics", dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages)), confirmationDetail(dashboard.totals)]] : []);
   }
   renderActivePlans(activeQuotas);
@@ -224,16 +222,16 @@ function renderActivePlans(activeQuotas) {
 }
 
 function renderDepartmentPrinters(printers, role, showVolume = false) {
-  text("printer-panel-title", role === "executive" ? "Company printers" : "Department printers");
+  text("printer-panel-title", "Department printers");
   if (role === "manager") {
     table("printers", ["Printer", "Status", ...(showVolume ? ["Printed pages", "Unconfirmed jobs"] : []), "Last used (SLT)"],
       printers.map((printer) => [printer.name,
         printerBadge(printer), ...(showVolume ? [number.format(BigInt(printer.pages)), number.format(printer.unconfirmedJobs ?? 0)] : []),
         printer.lastActivity ? displayDate(printer.lastActivity) : "No recorded use"]),
     "No printers are assigned to this department.");
-  } else table("printers", ["Printer", "Jobs", "Printed pages", "Unconfirmed jobs", "Last activity (SLT)", ...(role === "executive" ? ["Availability"] : [])],
+  } else table("printers", ["Printer", "Jobs", "Printed pages", "Unconfirmed jobs", "Last activity (SLT)"],
     printers.map((printer) => [printer.name, number.format(printer.jobs), number.format(BigInt(printer.pages)), number.format(printer.unconfirmedJobs ?? 0),
-      displayDate(printer.lastActivity), ...(role === "executive" ? [printer.healthy ? "Available" : "Unavailable"] : [])]),
+      displayDate(printer.lastActivity)]),
     "No printers in this workspace.");
 }
 

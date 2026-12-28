@@ -112,9 +112,7 @@ function createAdminJobs() {
       try {
         const result = await request(adminPath("/jobs?") + query);
         if (current !== sequence || !canViewJobs()) return;
-        if (dashboard.role === "executive") {
-          printActivity.renderRows(result.jobs, emptyMessage);
-        } else table("jobs", ["User", "Department", "Printer", "Document", "Printed pages", "Decision", "Time (SLT)", "Details"],
+        table("jobs", ["User", "Department", "Printer", "Document", "Printed pages", "Decision", "Time (SLT)", "Details"],
           result.jobs.map((job) => [job.employeeName ?? job.owner, job.departmentName, job.printer, documentLabel(job),
             printedPageLabel(job), jobDecisionBadge(job),
             displayDate(job.createdAt), jobDetailsButton(job, { iconOnly: true })]), emptyMessage);

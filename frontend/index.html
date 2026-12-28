@@ -11,6 +11,7 @@
   <script src="quota-plans.js" defer></script>
   <script src="admin-jobs.js" defer></script>
   <script src="admin-overview.js" defer></script>
+  <script src="overview-dashboard.js" defer></script>
   <script src="admin-forms.js" defer></script>
   <script src="role-permissions.js" defer></script>
   <script src="portal-accounts.js" defer></script>
@@ -140,7 +141,6 @@
             <p id="page-description"></p>
           </div>
           <div class="page-heading-actions">
-            <a href="#overview" id="executive-activity-back" class="button-link" hidden>Back to Executive Overview</a>
             <a href="#overview" id="personal-usage-back" class="button-link" hidden>Back to Overview</a>
             <a href="#my-usage" id="personal-usage-link" class="button-link" data-icon="chart" hidden>My Print Usage</a>
             <a href="/api/dashboard/reports/usage" id="overview-usage-export" class="button-link" data-icon="upload" download hidden>Export Printing Report</a>
@@ -160,6 +160,7 @@
             <div><h2 id="employee-greeting"></h2><p>Your print activity and shared department quota</p></div>
           </section>
           <div id="metrics" class="metrics"></div>
+          <div id="overview-dashboard" hidden></div>
           <div class="admin-overview admin-only" id="organisation-analytics" hidden>
             <div class="dashboard-row dashboard-three">
               <section class="card" id="organisation-printer-status">
@@ -177,10 +178,6 @@
               </section>
             </div>
             <div class="dashboard-row dashboard-two" id="organisation-today-row">
-              <section class="card" id="executive-dept-overview" hidden>
-                <div class="section-heading"><h2>Department Overview</h2><span class="secondary">Last 30 days</span></div>
-                <div class="table" id="executive-dept-table"></div>
-              </section>
               <section class="card dashboard-today">
                 <div class="section-heading"><h2>Print Jobs</h2><span>Today</span></div>
                 <div id="dashboard-today-metrics" class="dashboard-today-metrics"></div>
@@ -191,10 +188,6 @@
               <div class="section-heading"><div><h2>Employee Print Activity</h2><p id="recent-activity-count" class="secondary"></p></div><a href="#activity">View all jobs</a></div>
               <div class="table" id="admin-recent-jobs"></div>
             </section>
-            <a href="#activity" id="executive-activity-link" class="executive-activity-link" hidden>
-              <span><strong>Employee Print Activity</strong><small>Search and review recorded print jobs</small></span>
-              <span aria-hidden="true">→</span>
-            </a>
             <div class="dashboard-row dashboard-two">
               <section class="card" id="organisation-daily-activity">
                 <div class="section-heading"><h2>Daily Print Activity</h2><span class="secondary">Top departments today</span></div>
@@ -336,8 +329,6 @@
               <label id="portal-user-identity">Workstation roster<select name="rosterUsername"></select></label>
               <label hidden>Full name<input name="displayName" maxlength="128" disabled></label>
               <label>Role<select id="portal-user-role" name="roleId" required></select></label>
-              <label hidden>Temporary password (optional)<input id="executive-password" name="temporaryPassword" type="password" minlength="8" maxlength="64" placeholder="Leave blank to generate" autocomplete="new-password" aria-describedby="portal-password-note" disabled></label>
-              <button id="generate-executive-password" type="button" hidden>Generate password</button>
               <label><span id="portal-department-label">Fallback department</span><select name="departmentId"></select></label>
               <label>Account status<select name="accountEnabled"><option value="true">Active</option><option value="false">Disabled</option></select></label>
               <button class="primary">Save user</button>

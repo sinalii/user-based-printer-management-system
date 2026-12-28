@@ -23,6 +23,7 @@ function renderDashboard() {
 function showAccess(requirePasswordChange = false) {
   monitorActiveQueue(false);
   employeeActivity(false);
+  overviewDashboard.reset();
   if ($("report-export").open) $("report-export").close();
   notifications.clear();
   access.reset(requirePasswordChange);
@@ -55,7 +56,7 @@ async function load() {
   const hasManagementPage = Object.values(managementPages).some((codes) => hasGrant(data, ...codes));
   const [signups, summary, accounts, roles] = await Promise.all([
     hasGrant(data, "managers.review") ? request("/api/dashboard/account-requests") : [],
-    data.role === "executive" || hasManagementPage || hasGrant(data, "printjobs.view_all", "quotas.approve", "managers.review") ? request(adminPath()) : null,
+    hasManagementPage || hasGrant(data, "printjobs.view_all", "quotas.approve", "managers.review") ? request(adminPath()) : null,
     hasGrant(data, ...accountGrants) ? request(adminPath("/users")) : { accounts: [], identities: [] },
     hasGrant(data, ...roleGrants) ? request(adminPath("/roles")) : { roles: [], permissions: [], roleOptions: {} },
   ]);

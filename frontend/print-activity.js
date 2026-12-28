@@ -33,10 +33,6 @@ function createPrintActivity() {
       return;
     }
     const jobs = dashboard.jobs.filter(matches);
-    if (dashboard.role === "executive") {
-      renderEmployeeActivityJobs(jobs, term || decision ? "No recent jobs match these filters." : "No print jobs have been recorded.");
-      return;
-    }
     table("jobs", ["Job ID", "Employee", "Username", "Submitting PC", "Printer", "Document", "Printed pages", "Decision", "Reason", "Time (SLT)"],
       jobs.map((job) => [
         job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, documentLabel(job), printedPageLabel(job),

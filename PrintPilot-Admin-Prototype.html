@@ -1,0 +1,290 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>PrintPilot • Admin prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fc;color:#142c4c;font:14px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}aside{background:#fbfcff;width:240px;position:fixed;inset:0 auto 0 0;border-right:1px solid #dde5f0;padding:21px 13px;overflow:auto}b,th,h2{font-weight:600}strong,a,header,footer,.row,button{display:flex;align-items:center;gap:10px}strong{font-size:22px;letter-spacing:-.8px;padding:0 10px 9px}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}i{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#eaf2ff;color:#225fca;font-style:normal}strong i,.primary{background:#185cc5;color:white}a{color:#395170;text-decoration:none;padding:9px 10px;border-radius:7px;font-weight:500;font-size:13px}a:hover,button:hover,tbody tr:hover{background:#eff5ff;color:#1556ac}a.active{background:#e1edff;color:#1254b7;font-weight:650}h3{font-size:10px;text-transform:uppercase;letter-spacing:1.05px;color:#647996;margin:21px 10px 6px}main{margin-left:240px}header,footer,.row{justify-content:space-between;flex-wrap:wrap}header{background:white;padding:14px 3%;border-bottom:1px solid #e1e7ef}small,p,footer,header{color:#62748c;font-size:13px}article{padding:26px 3%;max-width:1600px;margin:auto}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:-.9px}h2{font-size:17px;letter-spacing:-.3px}button,input,select{border:1px solid #d6dfeb;border-radius:8px;background:white;color:#243f60;font:inherit;font-size:13px;padding:9px 13px}button,select,tbody tr{cursor:pointer}button{font-weight:600}section,.cards button,dialog{background:white;border:1px solid #dfe6ef;border-radius:13px;box-shadow:0 2px 4px #12325405;overflow:hidden}section,.cards{margin-top:22px}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}.cards button{display:block;text-align:left;padding:17px 19px;color:#506580}.cards button:hover{border-color:#86ace4}.cards b{display:block;font-size:29px;color:#112c50;letter-spacing:-.8px;margin-top:4px}.cards small{font-weight:400;font-size:12px}.pad,footer{padding:19px 21px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}td,th{padding:15px 16px;border-bottom:1px solid #e5ebf3}th{font-size:12px;color:#455c79;background:#f2f6fc}td{font-size:13px}td:first-child,th:first-child{padding-left:22px;font-weight:600}.matrix{text-align:right}.matrix :is(td,th):first-child{text-align:left}.matrix :is(td,th)+:is(td,th){padding-inline:11px}.matrix :is(td,th):last-child{padding-right:22px}.group th{background:#233e64;color:white;text-align:center;padding:12px}.group th:nth-child(2){background:#2364be}.group th:nth-child(3){background:#087c77}.group th:last-child{background:#6554ae}.matrix :is(td,th):is(:nth-child(2),:nth-child(4),:nth-child(7)){border-left:1px solid #e0e7f0}.sub td{background:#f7faff;color:#546985;padding-block:11px}.sub td:first-child{padding-left:43px}tfoot{background:#edf3fb;font-weight:650}.pill{font-size:12px;font-weight:600;padding:4px 9px;border-radius:20px;background:#e5f7f1;color:#067358}.warn{background:#fff2db;color:#925500}.bad{background:#ffe8e8;color:#b33242}.bar{display:inline-block;width:62px;height:6px;background:#e6ecf3;border-radius:5px;margin-right:8px;vertical-align:middle;overflow:hidden}.bar span{display:block;height:100%}em{color:#2862b4;font-style:normal;margin-right:10px}.tabs{display:flex;gap:8px;overflow:auto;margin-top:20px;white-space:nowrap}dialog{width:min(440px,95vw);padding:24px;color:inherit;overflow:auto}dialog::backdrop{background:#10284255}label{display:block;margin:13px 0;color:#546985;font-size:13px}label input{display:block;width:100%;margin-top:4px}dialog .row{margin-top:17px}#menu{display:none}
+@media(max-width:1050px){.cards{grid-template-columns:1fr 1fr}aside{display:none;z-index:3;top:63px}aside.open{display:block}main{margin:0}#menu{display:flex}header{position:sticky;top:0;z-index:4;padding-block:10px}}@media(max-width:600px){.cards button{padding:10px}.cards{gap:8px}.cards i,header small{display:none}.cards b{font-size:22px}.pad{padding:14px}.row{gap:7px}input{max-width:100%}}
+.siteButtons{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;padding:0 20px 20px}
+.siteButtons button{display:grid;gap:4px;text-align:left;padding:12px}
+.siteButtons small{font-size:12px;font-weight:400}
+.siteButtons [aria-pressed=true]{background:#215eb8;color:white;border-color:#215eb8}
+.siteButtons [aria-pressed=true] small{color:#e2efff}
+.matrix .sub td{background:#f6f9fe;color:#375478}
+.matrix .sub:hover td{background:#e7f1ff}
+.matrix .dept{background:#e6effc;font-weight:600;cursor:default}
+.directory .siteHead{padding:13px 20px;background:#e6effd;border-top:1px solid #d3e1f5;color:#153f77;justify-content:flex-start}
+.siteHead b{font-size:15px}.siteHead small{margin-left:auto;color:#43618b}
+.directory .empty{padding:13px 24px;color:#687994}
+.directory th{background:#f7f9fc;padding-block:10px}.directory th button{border:0;padding:0;background:none;color:inherit;font-size:12px}
+.directory td{padding-block:13px}
+.ranking{list-style:none;padding:0 22px 22px;margin:0;display:grid;gap:16px}
+.ranking li{display:grid;grid-template-columns:minmax(190px,24%) 1fr 64px;align-items:center;gap:14px;font-size:13px}
+.ranking strong{font:600 13px "Segoe UI",sans-serif;letter-spacing:0;padding:0;overflow-wrap:anywhere}
+.ranking b{text-align:right}.track{height:19px;border-radius:4px;background:#eff4fb;overflow:hidden}
+.track span{display:block;background:#2768bf;height:100%;border-radius:4px}
+@media(max-width:650px){.ranking li{grid-template-columns:1fr auto;gap:5px}.ranking strong{grid-column:1/-1}.track{height:14px}}
+.charts{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:18px}
+.charts .ranking li{grid-template-columns:190px 1fr 52px;gap:9px}
+.charts .ranking{gap:20px}
+.ring{width:204px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;margin:0 auto 17px}
+.ring div{background:white;width:74%;aspect-ratio:1;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring b{font-size:34px;line-height:1.2}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 14px;color:#415878;font-size:12px;padding:0 14px 20px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:8px;height:8px}
+@media(max-width:1160px){.charts{display:block}}
+@media(max-width:650px){.charts .ranking li{grid-template-columns:1fr auto}}
+.insight{margin-top:12px;width:100%;text-align:left;background:#fff8ed;border-color:#f5dfbc;padding:14px;gap:13px}
+.insight i{background:#ffebc5;color:#945200;font-weight:700;border-radius:50%}
+.insight small{display:block;color:#205da9;font-weight:400;margin-top:3px}
+.insight em{margin-left:auto;font-size:18px}
+#jobFilters{display:flex;flex-wrap:wrap;gap:9px;padding:0 21px 17px}
+#jobFilters input{flex:1;min-width:200px}
+#jobFilters select{max-width:100%}
+#jobRows small{display:block;font-size:12px;font-weight:400;margin-top:3px}
+#jobRows td:nth-child(6),#jobRows th:nth-child(6){text-align:right}
+#jobPager button:disabled{opacity:.45;cursor:default}
+#sitePanel{container-type:inline-size}
+.breakdown{display:grid;grid-template-columns:35% minmax(0,1fr);align-items:center;gap:14px;padding:0 18px 20px 10px}
+#sitePanel.wide .breakdown{grid-template-columns:24% minmax(0,1fr)}
+.tableSize{margin:0 18px 6px auto;padding:5px 9px;font-size:12px;gap:6px}
+.tableSize svg{width:15px;height:15px}
+.breakdown figure{margin:0;text-align:center}
+.breakdown figcaption{font-size:12px;color:#506580}
+.breakdown svg{width:100%;max-width:384px;height:auto;justify-self:center;stroke:none;fill:#173052}
+.breakdown circle{cursor:pointer;stroke-linecap:butt}
+.breakdown circle:hover{filter:brightness(.92)}
+.breakdown text{pointer-events:none;text-anchor:middle;font-weight:600}
+.breakdown .scroll{border:1px solid #dbe5f2;border-radius:9px}
+.breakdown .matrix tr :is(th,td){padding:8px 5px;font-size:11.5px}
+.breakdown .matrix tr :first-child{padding-left:8px}
+.breakdown .matrix .sub td:first-child{padding-left:16px}
+.breakdown .matrix .bar{width:28px;margin-right:4px}
+.breakdown .matrix .pill{padding:3px 6px;font-size:11px}
+.wide .breakdown .matrix tr :is(th,td){padding:12px 8px;font-size:12px}
+.wide .breakdown .matrix .bar{width:40px}
+.breakdown .matrix .swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.breakdown tbody.active tr td{background:#fff3ce}
+.breakdown tbody.active .dept td{background:#ffe7a1}
+.breakdown tbody.active .selected td{background:#ffdda0}
+@container (max-width:1020px){.breakdown{grid-template-columns:30% minmax(0,1fr)}#sitePanel.wide .breakdown{grid-template-columns:22% minmax(0,1fr)}}
+@container (max-width:885px){.breakdown,#sitePanel.wide .breakdown{grid-template-columns:100%;padding:0 12px 16px}.breakdown svg{max-width:280px}.wide .breakdown svg{max-width:170px}.wide .breakdown{padding-inline:0}}
+</style>
+<aside id=side></aside><main><header><div class=row><button id=menu onclick="side.classList.toggle('open')">☰</button><span id=crumb></span></div><div class=row><small>Prototype · Sample data</small><i>SA</i><b>System Admin</b></div></header><article id=view></article></main><dialog id=box></dialog>
+<script>
+const names=['Overview','Departments','Users & Access','Printers','Budget Quota Allocation','Print Policies','Approvals','Reports','Print Jobs','Export printing report','Audit Log','Roles & Access','Settings']
+const groups={0:'Dashboards',1:'Management & Data Entry',6:'Requests & Approvals',7:'Reports',8:'Logs',11:'System'}
+const printer='M6 9V3H18V9M6 17H3V9H21V17H18M6 14H18V21H6ZM17 11H18'
+const icons=['M3 10L12 3L21 10V21H15V14H9V21H3Z','M5 21V3H19V21ZM9 8H10M14 8H15M9 12H10M14 12H15M11 21V17H13V21','M15 8A4 4 0 1 1 7 8A4 4 0 1 1 15 8M3 21Q3 11 16 16L18 21M18 5Q23 8 18 11M20 15L22 20',printer,'M4 20V13H7V20ZM11 20V4H14V20ZM18 20V9H21V20Z','M12 3L21 6Q21 17 12 22Q3 17 3 6ZM8 11L11 14L16 9','M4 12L10 18L21 6',4,'M5 3H15L20 8V21H5ZM14 3V9H20M9 13H16M9 17H14','M12 3V15M7 10L12 15L17 10M4 16V21H20V16',5,5,'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12']
+const icon=n=>'<svg viewBox="0 0 24 24"><path d="'+(icons[icons[n]]||icons[n])+'"/></svg>',fmt=n=>n.toLocaleString('en-US'),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+let page=0,tab=0,query='',filter='',sort=-1,dir=1
+const deps=['Finance','Human Resources','Operations','IT Services','Marketing','Procurement'],people=['Amali Silva','Nimal Perera','Sara Fernando','Ravi Kumar','Maya Dias','Dinuka Roy']
+const devices=deps.flatMap((d,j)=>Array.from({length:[2,2,3,1,2,2][j]},(_,k)=>['PR-'+(101+j*10+k),d,['Canon iR 2630','HP M404','Epson L3250'][k],'PC-'+(11+j*10+k),[3200,2280,1600,940,4200,3000,2080,1230,2900,1300,1800,1310][[0,2,4,7,8,10][j]+k],j===2&&k===1?'Offline':'Online']))
+const limits=[6000,5000,12000,4000,6000,5000]
+const usage=()=>deps.map((d,j)=>{let list=devices.filter(r=>r[1]===d),used=list.reduce((s,r)=>s+r[4],0);return [d,list.length,list.filter(r=>r[5]=='Online').length,used,limits[j],limits[j]-used]})
+const sum=(rows=usage())=>['Total',...[1,2,3,4,5].map(i=>rows.reduce((s,r)=>s+r[i],0))]
+const data={},add=(p,title,cols,rows,action='')=>(data[p]??=[]).push({title,cols:cols.split('|'),rows,action})
+
+add(2,'User directory','Name|Department|Role|Status',people.map((n,j)=>[n,deps[j],'Manager','Active']).concat([['System Admin','IT Services','Admin','Active'],['Ishan Dias','Finance','Employee','Active']]),'Add user')
+add(3,'Registered printers','Printer|Department|Model|Host|Pages|Status',devices)
+add(3,'Pending approval','Printer|Host|Department|Status',[['PR-200','PC-87','Finance','Pending']],'Review')
+add(3,'Rejected & revoked','Printer|Host|Status',[['PR-080','PC-07','Revoked']])
+add(3,'Windows agents','Host|Printer|Last seen|Status',devices.map(r=>[r[3],r[0],r[5]=='Online'?'10:35':'08:10',r[5]]))
+add(3,'Active queue','Job|Printer|Pages|Status',[['J-418','PR-101',8,'Printing'],['J-419','PR-101',6,'Queued']])
+add(4,'December 2026','Department|Page limit|Used|Remaining',usage().map(([d,,,u,l,r])=>[d,l,u,r]),'Quota')
+add(5,'Page limits','Policy|Scope|Pages per job|Action|Status',[['Large documents','All departments',100,'Hold','Active'],['Colour printing','Marketing',50,'Hold','Active']],'Add policy')
+add(6,'Quota requests','Department|Extra pages|Reason|Status',[['Finance',500,'Year-end close','Pending'],['Operations',800,'Inventory count','Pending']],'Review')
+add(6,'Account access','Name|Department|Role|Status',[['Sam Wijesinghe','Marketing','Employee','Pending']],'Review')
+add(6,'Approved managers','Manager|Department',people.map((n,j)=>[n,deps[j]]))
+add(6,'Held jobs','Job|Printer|Pages|Status',[['J-410','PR-141',124,'Held']],'Review')
+const documents=['Monthly expenses.xlsx','Payment vouchers.pdf','Leave summary.xlsx','Onboarding guide.pdf','Dispatch list.pdf','Stock count.xlsx','Shift roster.pdf','Network inventory.xlsx','Campaign brief.docx','Product brochure.pdf','Purchase orders.pdf','Vendor comparison.xlsx']
+const sites=['Avissawella','Thalawa','Thambuththegama','Imbulana','Ulapane']
+add(1,'Department directory','Department|Printers|Active employees|Managers|Pages printed|Site',[
+ ['CAD',0,14,0,0,sites[0]],['Finance',1,0,0,0,sites[0]],['IT',3,7,1,0,sites[0]]
+])
+const siteOf=d=>sites[[0,0,1,2,3,4][deps.indexOf(d)]]
+let selectedSite=0
+for(const list of [data[3][0]]){
+ list.cols.push('Site')
+ list.rows.forEach(r=>r.push(siteOf(r[1])))
+}
+const older=['Expense claims.pdf','Invoice register.xlsx','Interview schedule.pdf','Training plan.docx','Packing list.pdf','Delivery notes.pdf','Production plan.xlsx','Equipment list.pdf','Brand guidelines.pdf','Event schedule.xlsx','Supplier list.xlsx','Order summary.pdf']
+const jobs=devices.flatMap(([id,d],j)=>[0,1].map(k=>['J-'+(417-j-12*k),siteOf(d),d,id,d==='Finance'&&(j+k)%2?'Ishan Dias':people[deps.indexOf(d)],k?older[j]:documents[j],k?j+2:j+3,k?'27 Dec 2026':'28 Dec 2026',k?'15:'+ (42-j):j===5?'08:05':'10:'+ (34-j),'Printed']))
+jobs.push(['J-390',siteOf('Human Resources'),'Human Resources','PR-111',people[1],'Staff archive.pdf',120,'28 Dec 2026','08:00','Blocked'])
+jobs.sort((a,b)=>(b[7]+b[8]).localeCompare(a[7]+a[8]))
+add(8,'Recent jobs','Job|Site|Department|Printer|User name|Document name|Pages|Date|Time|Status',jobs)
+add(10,'Recent events','Date|Time|Actor|Event|Target',[['28 Dec','10:18','System Admin','Updated quota','Finance'],['28 Dec','09:41','System Admin','Approved printer','PR-121'],['28 Dec','08:10','System','Agent disconnected','PC-32']])
+add(11,'Role permissions','Role|Printing|Approvals|Management|Reports',[['Admin','All','All','All','All'],['Manager','Department','Department','None','Department'],['Employee','Own','None','None','Own']],'Edit')
+add(12,'Configuration','Setting|Value',[['Notifications','Enabled'],['Print server','PRINT-01'],['Authentication','Windows'],['Directory sync','Daily']],'Edit')
+add(12,'Directory sync runs','Date|Time|Accounts|Status',[['28 Dec','06:00',148,'Completed'],['27 Dec','06:00',148,'Completed']])
+data[7]=[data[8][0],data[3][0],{title:'User usage',cols:['User','Department','Pages'],rows:people.map((n,j)=>[n,deps[j],usage()[j][3]])},data[4][0],data[10][0]].map((x,j)=>({...x,title:['Printing usage','Printer usage','User usage','Budget quota','Audit log'][j],action:''}))
+const pill=s=>'<span class="pill '+(/Offline|Blocked|Rejected|Revoked/.test(s)?'bad':/Pending|Held|Queued/.test(s)?'warn':'')+'">'+esc(s)+'</span>'
+function siteLine([d,n,o,u,l,left],total=false){
+const printers=total?'':devices.filter(r=>r[1]===d).map(([id,,model,host,pages,status],k)=>
+ `<tr class=sub data-printer="${id}" tabindex=0 onclick="go(3,0,'${id}')"><td>${swatch(d,k)}${id}</td><td>${model}</td><td>${pill(status)}</td><td>${fmt(pages)}</td><td colspan=3>Host · ${host} &nbsp; <em>Printer details ›</em></td></tr>`).join('')
+return `<tr class=dept><td>${total?'Site total':swatch(d)+d}</td><td>${n}</td><td>${o<n?pill((n-o)+' Offline'):pill('All online')}</td><td>${fmt(u)}</td><td>${fmt(l)}</td><td>${fmt(left)}</td><td>${l?quotaBar(Math.round(u/l*100)):'—'}</td></tr>`+printers
+}
+function shade(d,k){
+const hue=[215,166,264,192,340,25][deps.indexOf(d)]
+return 'hsl('+hue+(k===undefined?' 65% 37%':' 76% '+[72,86,63][k]+'%')+')'
+}
+function swatch(d,k){return `<span class=swatch style="background:${shade(d,k)}"></span>`}
+function usageRings(rows){
+const total=sum(rows)[3],pct=n=>Number((100*n/total).toFixed(1))+'%'
+let offset=0,arcs='',labels=''
+function segment(j,name,pages,start,outer,color){
+ const portion=pages/total,r=outer?154:92,width=outer?68:52
+ const angle=(start/total+portion/2)*2*Math.PI
+ const x=200+r*Math.sin(angle),y=200-r*Math.cos(angle)
+ const textColor=outer?'white':'#142c4c'
+ arcs+=`<circle cx="200" cy="200" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" pathLength="1" stroke-dasharray="${portion===1?1:Math.max(0,portion-.002)} 1" transform="rotate(${start/total*360-90} 200 200)" onmouseenter="showDept(${j},'${outer?'':name}')" onclick="showDept(${j},'${outer?'':name}')"><title>${name} · ${fmt(pages)} pages · ${pct(pages)}</title></circle>`
+ if(portion>.085)labels+=`<text x="${x}" y="${y}" fill="${textColor}" font-size="${outer?16:13}">${pct(pages)}</text>`
+}
+for(const [d,,,pages] of rows){
+ const j=deps.indexOf(d)
+ segment(j,d,pages,offset,true,shade(d))
+ devices.filter(r=>r[1]===d).forEach(([id,,,,n],k)=>{
+ segment(j,id,n,offset,false,shade(d,k))
+ offset+=n
+ })
+}
+return `<div class=breakdown><figure><h2>Share of site pages</h2><svg onmouseleave="showDept(-1)" viewBox="0 0 400 400" aria-label="Share of printed pages by department and printer">${arcs}${labels}<text x="200" y="199" font-size="26">${fmt(total)}</text><text x="200" y="219" font-size="13">Site pages</text></svg><figcaption>Outer ring · Departments<br>Inner ring · Printers</figcaption></figure>
+<div class=scroll><table class=matrix><thead><tr class=group><th>Department</th><th colspan=2>Printers</th><th colspan=3>Monthly pages</th><th>Quota</th></tr><tr>${['Name','Total / Model','Status','Printed','Allocated','Remaining','Used'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead>${rows.map(r=>`<tbody data-dept="${deps.indexOf(r[0])}">${siteLine(r)}</tbody>`).join("")}<tfoot>${siteLine(sum(rows),true)}</tfoot></table></div></div>`
+}
+function showDept(j,id){
+document.querySelectorAll('#sitePanel tbody').forEach(group=>{
+group.classList.toggle('active',Number(group.dataset.dept)===j)
+group.querySelectorAll('[data-printer]').forEach(row=>row.classList.toggle('selected',row.dataset.printer===id))
+})
+}
+function tableSizeLabel(wide){
+const path=wide?'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6':'M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6'
+return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${wide?'Restore layout':'Expand table'}`
+}
+function resizeTable(button){
+const wide=document.getElementById('sitePanel').classList.toggle('wide')
+button.innerHTML=tableSizeLabel(wide)
+}
+function sitePanel(){
+const groups=sites.map(site=>usage().filter(r=>siteOf(r[0])===site))
+const rows=groups[selectedSite]
+return `<div class="row pad"><h2>Sites, departments & printers</h2><small>Updated 28 Dec 2026, 10:35 AM</small></div>
+<div class=siteButtons role=group aria-label="Select a site">${sites.map((site,i)=>{
+const n=groups[i].length
+return `<button aria-pressed="${i===selectedSite}" onclick="chooseSite(${i})">${site}<small>${n} dept${n===1?'':'s'} · ${sum(groups[i])[1]} printers</small></button>`
+}).join('')}</div>
+<button class=tableSize onclick="resizeTable(this)">${tableSizeLabel(!!document.getElementById('sitePanel')?.classList.contains('wide'))}</button>
+${usageRings(rows)}`
+}
+function chooseSite(i){
+selectedSite=i
+const panel=document.getElementById('sitePanel')
+panel.innerHTML=sitePanel()
+panel.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+}
+let historyFilters={},historyPage=0
+function historyCard(){
+return `<section aria-labelledby="jobTitle"><div class="row pad"><h2 id=jobTitle>Print History</h2><button onclick="go(8)">View all jobs ↗</button></div>
+<div id=jobFilters><input type=search aria-label="Search user, document or job ID" placeholder="Search user, document or job ID" value="${esc(historyFilters.search||'')}" oninput="historyFilters.search=this.value;historyPage=0;renderJobs()">
+<span id=jobOptions style="display:contents"></span><button onclick="historyFilters={};historyPage=0;document.querySelector('#jobFilters input').value='';renderJobs()">Clear filters</button></div>
+<div class=scroll id=jobRows></div><footer id=jobPager></footer></section>`
+}
+function renderJobs(){
+let matches=jobs
+jobOptions.innerHTML=[[1,'sites'],[2,'departments'],[3,'printers'],[9,'statuses'],[7,'dates']].map(([col,label])=>{
+ const options=[...new Set((col===9||col===7?jobs:matches).map(r=>r[col]))]
+ if(!options.includes(historyFilters[col]))delete historyFilters[col]
+ if(historyFilters[col])matches=matches.filter(r=>r[col]===historyFilters[col])
+ return `<select aria-label="Filter by ${label}" onchange="historyFilters[${col}]=this.value;historyPage=0;renderJobs()"> <option value="">All ${label}</option>${options.map(v=>`<option ${historyFilters[col]===v?'selected':''}>${esc(v)}</option>`).join('')}</select>`
+}).join('')
+const term=(historyFilters.search||'').trim().toLowerCase()
+matches=matches.filter(r=>[r[0],r[4],r[5]].some(v=>v.toLowerCase().includes(term)))
+const start=historyPage*8,rows=matches.slice(start,start+8)
+jobRows.innerHTML=rows.length?`<table><thead><tr><th>Date & time</th><th>User name</th><th>Document name</th><th>Site / Department</th><th>Printer</th><th>Pages printed</th><th>Status</th></tr></thead><tbody>${rows.map(([id,site,dept,printer,user,doc,pages,date,time,status])=>`<tr tabindex=0 onclick="go(8,0,'${id}')"><td>${date}<small>${time}</small></td><td>${esc(user)}</td><td>${esc(doc)}<small>${id}</small></td><td>${esc(site)}<small>${esc(dept)}</small></td><td>${printer}</td><td><b>${status==='Printed'?fmt(pages):0}</b>${status==='Blocked'?'<small>'+fmt(pages)+' requested</small>':''}</td><td>${pill(status)}</td></tr>`).join('')}</tbody></table>`:'<p class=pad>No jobs match these filters. Try clearing filters.</p>'
+jobPager.innerHTML=`<span aria-live=polite>${rows.length?(start+1)+'–'+(start+rows.length)+' of ':''}${matches.length} jobs · ${fmt(matches.reduce((n,r)=>n+(r[9]==='Printed'?r[6]:0),0))} pages printed · ${matches.filter(r=>r[9]==='Blocked').length} blocked</span><div class=row><button ${start?'':'disabled'} onclick="historyPage--;renderJobs()">Previous</button><button ${start+8>=matches.length?'disabled':''} onclick="historyPage++;renderJobs()">Next</button></div>`
+}
+function insights(){
+const affected=data[3][3].rows.filter(agent=>agent[3]==='Offline').length
+return `<section class=pad><h2>Actionable Insights</h2>${affected?
+ `<button class=insight onclick="go(3,3,'Offline')"><i aria-hidden=true>!</i><span>Queues needing attention · ${affected}<small>Agents without a recent healthy check-in</small></span><em>→</em></button>`:
+ '<p>All agents have checked in successfully.</p>'}</section>`
+}
+function statusChart(){
+const groups=[['Available','#20a16e'],['Agent disconnected','#eb890d'],['Printer error','#df4963'],['Never connected','#a3aeba']]
+const agents=new Map(data[3][3].rows.map(a=>[a[1],a]))
+const counts=[0,0,0,0]
+for(const printer of devices){
+ const agent=agents.get(printer[0])
+ const state=!agent||!agent[2]||agent[2]==='Never'?3:agent[3]!=='Online'?1:printer[5]!=='Online'?2:0
+ counts[state]++
+}
+let seen=0
+const slices=groups.map(([,color],i)=>{
+ const start=seen
+ seen+=counts[i]
+ return color+' '+100*start/devices.length+'% '+100*seen/devices.length+'%'
+})
+return `<section aria-labelledby="status-title"><div class="row pad"><h2 id="status-title">Printer status</h2><button onclick="go(3,3)">View agents ↗</button></div>
+<div class=ring style="background:${devices.length?'conic-gradient('+slices.join(',')+')':'#e5ebf3'}"><div><b>${devices.length}</b><small>Registered queues</small></div></div>
+<div class=legend>${groups.map(([label,color],i)=>`<span><i style="background:${color}"></i>${label} <b>${counts[i]}</b></span>`).join('')}</div></section>`
+}
+function usageChart(){
+const ranked=usage().sort((a,b)=>b[3]-a[3]||a[0].localeCompare(b[0]))
+const peak=ranked[0]?.[3]||1
+return `<section aria-labelledby="ranking-title"><div class="row pad"><div><h2 id="ranking-title">Print usage by department</h2><p>Pages printed across all printers in each department, highest to lowest</p></div><small>1–28 December 2026</small></div>
+<ol class=ranking>${ranked.map(([d,n,,pages])=>`<li title="${n} printer${n===1?'':'s'} · ${fmt(pages)} pages"><strong>${esc(siteOf(d))}.${esc(d)}</strong><div class=track aria-hidden=true><span style="width:${100*pages/peak}%"></span></div><b>${fmt(pages)}</b></li>`).join('')}</ol></section>`
+}
+function dashboard(){
+let t=sum(),pending=data[6].flatMap(x=>x.rows).filter(r=>['Pending','Held'].includes(r.at(-1))).length
+view.innerHTML=`<div class=row><div><h1>Overview</h1><p>All 5 sites · 1–28 December 2026</p></div><button onclick="go(7,3)">${icon(4)} View reports ↗</button></div>
+<div class=cards>${[['Pages printed',fmt(t[3]),'Across 6 departments',8,7,1],['Quota used',Math.round(100*t[3]/t[4])+'%',fmt(t[5])+' pages left',4,4,0],['Printers online',t[2]+' / '+t[1],'1 offline · Operations',3,3,0],['Awaiting review',pending,'Requests & held jobs',6,6,0]].map(([s,v,h,i,p,k],j)=>`<button onclick="go(${p},${k},'${j==2?'Offline':''}')"><div class=row>${s}<i style="background:${['#e7f1ff','#efedff','#dcf6ee','#fff1d9'][j]};color:${['#2266cb','#6954bf','#087767','#ae6303'][j]}">${icon(i)}</i></div><b>${v}</b><small>${h}</small></button>`).join('')}</div>
+<section id=sitePanel>${sitePanel()}</section>
+<div class=charts>${usageChart()}${statusChart()}</div>${insights()}${historyCard()}`
+renderJobs()
+}
+function quotaBar(p){return `<span class=bar><span style="width:${p}%;background:${p>=90?'#de8c1d':'#6364c6'}"></span></span><b>${p}%</b>`}
+const current=()=>data[page][tab]
+function go(p,k=0,q=''){
+if(p==9){download(data[7][0],data[7][0].rows);return}
+page=p;tab=k;query=q;filter='';sort=-1;side.classList.remove('open')
+let group=''
+side.innerHTML='<strong><i>'+icon(3)+'</i>PrintPilot</strong>'+names.map((n,j)=>{if(groups[j])group=groups[j];if(j===p)crumb.textContent=group+'   /   '+n;return (groups[j]?'<h3>'+group+'</h3>':'')+'<a href="#'+j+'" onclick="go('+j+');return false" class="'+(j===p?'active':'')+'">'+icon(j)+n+'</a>'}).join('')
+document.querySelector('header small').textContent=p===1?'Prototype · Database snapshot':'Prototype · Sample data'
+if(!p)return dashboard()
+if(p===1){
+view.innerHTML=`<div class=row><div><h1>Departments</h1><p>5 sites · 3 registered departments · Database snapshot from 28 Dec 2026</p></div><button onclick="download(current(),filtered())">${icon(9)} Export CSV</button></div>
+<section class=directory><div class="row pad"><h2>Department directory</h2><div class=row><select aria-label="Filter by site" onchange="filter=this.value;grid()"><option value="">All sites</option>${sites.map(s=>'<option>'+s+'</option>').join('')}</select><input type=search aria-label="Search sites or departments" placeholder="Search site or department" oninput="query=this.value.trim();grid()"></div></div><div id=records></div><footer id=count></footer></section>`
+grid();return
+}
+let x=current(),f=x.cols.indexOf('Status')
+view.innerHTML=`<div class=row><h1>${names[p]}</h1>${x.action.startsWith('Add')?'<button class=primary onclick="detail(-1)">＋ '+x.action+'</button>':''}</div><div class=tabs>${data[p].length>1?data[p].map((y,j)=>'<button onclick="go('+p+','+j+')" class="'+(j===k?'primary':'')+'">'+y.title+'</button>').join(''):''}</div><section><div class="row pad"><h2>${x.title}</h2><div class=row><input type=search placeholder="Search records" aria-label="Search records" value="${esc(q)}" oninput="query=this.value;grid()">${f<0?'':'<select aria-label="Status" onchange="filter=this.value;grid()"><option value="">All statuses</option>'+[...new Set(x.rows.map(r=>r[f]))].map(s=>'<option>'+esc(s)+'</option>').join('')+'</select>'}<button onclick="download(current(),filtered())">${icon(9)} Export CSV</button></div></div><div class=scroll id=records></div><footer id=count></footer></section>`
+grid()
+}
+function filtered(){let x=current();return x.rows.filter(r=>(!filter||r[x.cols.indexOf(page===1?'Site':'Status')]==filter)&&(page===1?r[5]+' '+r[0]:r.join(' ')).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort<0?0:dir*String(a[sort]).localeCompare(String(b[sort]),'en',{numeric:true}))}
+function grid(){let x=current(),a=filtered()
+if(page===1){
+const visible=sites.filter(s=>(!filter||s===filter)&&(s.toLowerCase().includes(query.toLowerCase())||a.some(r=>r[5]===s)))
+records.innerHTML=visible.map(s=>{
+const rows=a.filter(r=>r[5]===s)
+const registered=x.rows.filter(r=>r[5]===s)
+const totals=['department','printer','active employee','manager','page printed'].map((label,i)=>{
+const n=i?registered.reduce((sum,r)=>sum+r[i],0):registered.length
+return fmt(n)+' '+(i===4?(n===1?'page printed':'pages printed'):label+(n===1?'':'s'))
+})
+const heading=`<div class="row siteHead">${icon(1)}<b>${s}</b><small>${totals.join(' · ')}</small></div>`
+if(!rows.length)return heading+'<p class=empty>No departments registered.</p>'
+return heading+`<div class=scroll><table><thead><tr>${x.cols.slice(0,5).map((c,i)=>`<th><button onclick="dir=sort===${i}?-dir:1;sort=${i};grid()">${c} ${sort===i?dir===1?'↑':'↓':'↕'}</button></th>`).join('')}<th></th></tr></thead><tbody>${rows.map(r=>`<tr tabindex=0 onclick="detail(${x.rows.indexOf(r)})">${r.slice(0,5).map(v=>'<td>'+esc(fmt(v))+'</td>').join('')}<td><em>Details ›</em></td></tr>`).join('')}</tbody></table></div>`
+}).join('')||'<p class=pad>No matching sites or departments.</p>'
+count.textContent=a.length+' of '+x.rows.length+' departments · Select a department for details'
+return
+}
+records.innerHTML='<table><thead><tr>'+x.cols.map((s,j)=>`<th style="cursor:pointer" onclick="dir=sort===${j}?-dir:1;sort=${j};grid()">${s} ${sort===j?dir===1?'↑':'↓':'↕'}</th>`).join('')+'<th></th></tr></thead><tbody>'+a.map(r=>`<tr tabindex=0 onclick="detail(${x.rows.indexOf(r)})">${r.map((v,j)=>'<td>'+(x.cols[j]=='Status'?pill(v):esc(fmt(v)))+'</td>').join('')}<td><em>${x.action=='Review'&&['Pending','Held'].includes(r.at(-1))?'Review':x.action=='Quota'||x.action=='Edit'?'Edit':'Details'} ›</em></td></tr>`).join('')+'</tbody></table>'+(a.length?'':'<p class=pad>No matches. Try a different search or status.</p>')
+count.textContent=a.length+' of '+x.rows.length+' records · Select a row for details'}
+function detail(j){
+let x=current(),r=x.rows[j]||x.cols.map(()=>''),review=x.action=='Review'&&['Pending','Held'].includes(r.at(-1)),edit=['Quota','Edit','Add user','Add policy'].includes(x.action)
+box.innerHTML=`<h2>${j<0?x.action:esc(r[0])}</h2><p>${page===1?'Database snapshot · 28 Dec 2026':'Preview only · Changes reset on refresh'}</p><form>${x.cols.map((c,i)=>'<label>'+c+'<input required '+(edit&&(j<0||i>0)&&(x.action!='Quota'||i==1)?'':'readonly ')+(x.action=='Quota'&&i==1?'type=number min="'+r[2]+'" ':'')+'value="'+esc(r[i])+'"></label>').join('')}<div class=row><button type=button onclick="box.close()">Close</button>${review?'<button>Reject</button><button class=primary>Approve</button>':edit?'<button class=primary>Save changes</button>':''}</div></form>`
+box.querySelector('form').onsubmit=e=>{e.preventDefault();if(review){let ok=e.submitter.textContent=='Approve';r[r.length-1]=ok?(r.at(-1)=='Held'?'Released':'Approved'):'Rejected'}else if(edit){let v=Array.from(box.querySelectorAll('input'),el=>el.value);if(x.action=='Quota'){limits[j]=+v[1];r[1]=limits[j];r[3]=r[1]-r[2]}else if(j<0)x.rows.push(v);else x.rows[j]=v}else return;box.close();go(page,tab)}
+box.showModal()
+}
+function download(x,a){let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([[x.cols,...a].map(r=>r.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));link.download=x.title+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)}
+document.onkeydown=e=>{if(e.key=='Enter'&&e.target.tagName=='TR')e.target.click()}
+go(0)
+</script></html>

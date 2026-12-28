@@ -20,7 +20,7 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
     INSERT INTO "User" VALUES (1,'Alex','alex',NULL,1), (2,'Alex','alex2',NULL,1);
     CREATE TABLE "EmployeePrintRoster"(username text,email text,"departmentId" int);
     CREATE TABLE "Department"(id int,name text);
-    CREATE VIEW "SiteDepartment" AS SELECT * FROM "Department";
+    CREATE VIEW "SiteDepartment" AS SELECT *, 'North'::text AS site, name AS "localName" FROM "Department";
     CREATE VIEW "DepartmentLookup" AS SELECT * FROM "Department";
     CREATE TABLE "PrinterQueue"(id text,name text,"departmentId" int);
     INSERT INTO "PrinterQueue" VALUES ('q','Office',1);
@@ -75,6 +75,18 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
   assert.equal(daily.jobs.length, 1);
   assert.equal(daily.jobs[0].entries.length, 99);
   assert.equal(daily.hasNext, false);
+  await db.exec(`INSERT INTO "Department" VALUES (1,'Finance')`);
+  const overview = { group: "overview", site: "North", departmentId: "1", status: "Printed", queueId: "q" };
+  const history = await read("/jobs", overview);
+  assert.equal(history.jobs.length, 8);
+  assert.equal(history.hasNext, true);
+  assert.equal(Number(history.jobs[0].total), 100);
+  assert.equal(Number(history.jobs[0].printed), 200);
+  assert.equal(history.jobs[0].localName, "Finance");
+  assert.equal((await read("/jobs", { ...overview, offset: "96" })).jobs.length, 4);
+  assert.equal((await read("/jobs", { ...overview, site: "South" })).jobs.length, 0);
+  assert.equal((await read("/jobs", { ...overview, status: "Blocked" })).jobs.length, 0);
+  await db.exec(`DELETE FROM "Department" WHERE id=1`);
   await db.exec(`UPDATE "PrintJob" SET "createdAt"="createdAt"-interval '2 days'`);
   const latest = await read("/jobs", { group: "employee", departmentId: "1" });
   assert.equal(latest.jobs.length, 1);

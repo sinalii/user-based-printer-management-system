@@ -5,7 +5,7 @@ const { has } = require("./access-control");
 const { passwordHash, validPassword } = require("./dashboard-auth");
 const { pendingPassword } = require("./employee-onboarding");
 
-const editableRoles = ["manager", "employee", "executive"];
+const editableRoles = ["manager", "employee"];
 const editableRoleIds = editableRoles.map(role => roleIds[role]);
 const validId = (id) => Number.isInteger(id) && id > 0 && id <= 2147483647;
 const requirePermission = (permission) => (_req, res, next) => {
@@ -106,14 +106,12 @@ function registerUserAdmin(router, pool) {
       }
     }
     const employeeOnly = role === "employee";
-    const issuePassword = creating && ["executive", "manager"].includes(role);
+    const issuePassword = creating && role === "manager";
     if ((creating && role === "admin") || (issuePassword && actor.role !== "admin")) {
       return res.sendStatus(403);
     }
-    const chosenPassword = req.body.temporaryPassword;
-    if (chosenPassword !== undefined && (actor.role !== "admin" || role !== "executive" ||
-        !validPassword(chosenPassword) || !chosenPassword.trim())) {
-      return res.status(400).json({ error: "Use 8 to 64 characters for an executive's temporary password." });
+    if (req.body.temporaryPassword !== undefined) {
+      return res.status(400).json({ error: "Temporary passwords cannot be supplied here." });
     }
     try {
       const saved = await transaction(pool, async (client) => {
@@ -135,7 +133,6 @@ function registerUserAdmin(router, pool) {
         }
         const { rows: [selected] } = await client.query('SELECT id FROM "Role" WHERE id = $1', [roleIds[role]]);
         if (!selected) return false;
-        let promote = false;
         let adminChange;
         if (!creating) {
           const { rows: [current] } = await client.query(
@@ -156,14 +153,8 @@ function registerUserAdmin(router, pool) {
             } else if (role !== "admin") adminChange = "revoke";
           }
           if (req.body.adminChange !== adminChange) return "confirmAdmin";
-          if (role === "executive") {
-            promote = current.roleId !== selected.id;
-            if (promote && actor.role !== "admin") return "forbidden";
-            if (!promote && chosenPassword !== undefined) return "alreadyExecutive";
-          }
         }
-        const temporaryPassword = issuePassword || promote
-          ? chosenPassword ?? randomBytes(24).toString("base64url") : null;
+        const temporaryPassword = issuePassword ? randomBytes(24).toString("base64url") : null;
         const encrypted = temporaryPassword ? await passwordHash(temporaryPassword) : pendingPassword;
         const result = creating ? await client.query(
           `INSERT INTO "User" ("passwordHash", "workEmail", "printUsername", "accountEnabled", "departmentId", "mustChangePassword", "roleId")
@@ -174,15 +165,13 @@ function registerUserAdmin(router, pool) {
           [rosterUsername.trim().toLowerCase(), accountEnabled, departmentId, encrypted, Boolean(temporaryPassword), selected.id],
         ) : await client.query(
           `UPDATE "User" SET "accountEnabled" = $2, "departmentId" = $3, "roleId" = $6,
-             "passwordHash" = CASE WHEN $8::text IS NOT NULL THEN $8
-                               WHEN $5 AND ("mustChangePassword" OR "passwordHash" IN ('disabled', 'rejected-signup'))
+             "passwordHash" = CASE WHEN $5 AND ("mustChangePassword" OR "passwordHash" IN ('disabled', 'rejected-signup'))
                                THEN 'employee-otp-pending' ELSE "passwordHash" END,
-             "mustChangePassword" = CASE WHEN $8::text IS NOT NULL THEN true WHEN $5 THEN false ELSE "mustChangePassword" END,
+             "mustChangePassword" = CASE WHEN $5 THEN false ELSE "mustChangePassword" END,
              "requestedDepartmentId" = CASE WHEN $2 AND NOT $4::boolean THEN "requestedDepartmentId" END
            WHERE id = $1 AND "workEmail" IS NOT NULL AND "isSignupPending" = false
              AND ($7::boolean OR "roleId" IS DISTINCT FROM ${roleIds.admin}) RETURNING id, "workEmail"`,
-          [id, accountEnabled, departmentId, role !== "employee", employeeOnly, selected.id, actor.role === "admin",
-            promote ? encrypted : null],
+          [id, accountEnabled, departmentId, role !== "employee", employeeOnly, selected.id, actor.role === "admin"],
         );
         if (!result.rowCount) return false;
         const userId = result.rows[0].id;
@@ -209,7 +198,6 @@ function registerUserAdmin(router, pool) {
       if (saved === "confirmAdmin") return res.status(409).json({
         error: "Check the current role and confirm the administrator access change.",
       });
-      if (saved === "alreadyExecutive") return res.status(409).json({ error: "This user is already an executive. Use Reset password in Users & Access." });
       if (!saved) return res.status(409).json({ error: "The workstation roster entry, portal account, or department is unavailable." });
       if (creating || saved.temporaryPassword) return res.status(creating ? 201 : 200).json({
         id: saved.id, email: saved.workEmail, temporaryPassword: saved.temporaryPassword, employeeVerification: employeeOnly,
@@ -300,9 +288,8 @@ function registerUserAdmin(router, pool) {
       `WITH issued AS (
          UPDATE "User" u SET "passwordHash" = $2, "mustChangePassword" = true
          WHERE u.id = $1 AND u."accountEnabled" AND u."isSignupPending" = false
-           AND EXISTS (SELECT 1 FROM "Role" r WHERE r.id = u."roleId"
-             AND (r.id = ${roleIds.executive} OR (r.id = ${roleIds.manager} AND
-               (u."mustChangePassword" OR u."passwordHash" IN ('disabled', 'rejected-signup', 'employee-otp-pending')))))
+           AND u."roleId" = ${roleIds.manager} AND
+               (u."mustChangePassword" OR u."passwordHash" IN ('disabled', 'rejected-signup', 'employee-otp-pending'))
            AND EXISTS (SELECT 1 FROM "EmployeePrintRoster" r WHERE r.username = u."printUsername" AND r.email = u."workEmail")
          RETURNING u.id, u."workEmail" AS email
        ), revoked AS (

@@ -14,9 +14,9 @@ async function setup(t) {
     CREATE TABLE "Role"(id int PRIMARY KEY, name text);
     CREATE TABLE "AdminAudit"(action text, subject text);
     INSERT INTO "Role" VALUES (2,'Department Manager');
-    INSERT INTO "Role" VALUES (3,'Employee'), (4,'Renamed executive');
-    CREATE TABLE "Permission"(id int, permission text, admin boolean, manager boolean, employee boolean, executive boolean);
-    INSERT INTO "Permission" VALUES (1,'users.view',true,false,false,false);
+    INSERT INTO "Role" VALUES (3,'Employee');
+    CREATE TABLE "Permission"(id int, permission text, admin boolean, manager boolean, employee boolean);
+    INSERT INTO "Permission" VALUES (1,'users.view',true,false,false);
     CREATE TABLE "EmployeePrintRoster"(username text, email text, "departmentId" int);
     INSERT INTO "EmployeePrintRoster" VALUES ('alex','alex@example.test',1), ('sam','sam@example.test',1);
     CREATE TABLE "Department"(id int PRIMARY KEY);
@@ -73,7 +73,7 @@ test("new manager signups have timestamps and require approval", async t => {
   assert.match((await denied.json()).error,/request reference/);
 });
 
-test("executive sign-in, reactivation and promotion", async t => {
+test("role permissions and rejection of removed role IDs", async t => {
   const { db, send } = await setup(t);
   const grant = { previousPermissions: [], permissions: ["users.view"] };
   assert.equal((await send("/test/roles/1/permissions", grant, "PUT")).status, 400);
@@ -81,53 +81,9 @@ test("executive sign-in, reactivation and promotion", async t => {
   assert.equal((await send("/test/roles/2/permissions", grant, "PUT")).status, 409);
   const matrix = await (await send("/test/roles", undefined, "GET")).json();
   assert.deepEqual(matrix.roles.find(role => role.id === 2).permissions, ["users.view"]);
-  assert.deepEqual((await db.query('SELECT admin,manager,employee,executive FROM "Permission"')).rows,
-    [{admin:true,manager:true,employee:false,executive:false}]);
-  const executive = { roleId: 4, accountEnabled: true };
-  const create = temporaryPassword => send("/test/users", { ...executive, rosterUsername: "alex", temporaryPassword });
-  assert.equal((await create("short")).status, 400);
-  const initial = "Test-only-pass";
-  const account = await create(initial);
-  assert.equal(account.status, 201);
-  const login = (password, username = "alex@example.test") => send("/api/auth/login", { username, password });
-  const first = await login(initial);
-  assert.equal((await first.json()).mustChangePassword, true);
-  const cookie = first.headers.get("set-cookie").split(";")[0];
-  const locked = await send("/api/dashboard", undefined, "GET", cookie);
-  assert.equal((await locked.json()).code, "PASSWORD_CHANGE_REQUIRED");
-  const password = "My-new-test-pass";
-  assert.equal((await send("/api/auth/change-password", { currentPassword: initial, password }, "POST", cookie)).status, 204);
-  assert.equal((await login(initial)).status, 401);
-  assert.equal((await send("/test/users/1", executive, "PUT")).status, 204);
-  assert.equal((await login(password)).status, 204);
-  assert.equal((await send("/test/users/1/deactivate", {}, "PATCH")).status, 204);
-  assert.equal((await login(password)).status, 403);
-  assert.equal((await send("/test/users/1/activate", {}, "PATCH")).status, 204);
-  assert.equal((await login(password)).status, 204);
-  assert.equal((await send("/test/users", { rosterUsername: "sam", role: "employee", accountEnabled: true })).status, 201);
-  const promotion = await send("/test/users/2", executive, "PUT");
-  assert.equal(promotion.status, 200);
-  const credentials = await promotion.json();
-  assert.equal(credentials.email, "sam@example.test");
-  assert.ok(credentials.temporaryPassword.length >= 8);
-  assert.equal((await (await login(credentials.temporaryPassword, credentials.email)).json()).mustChangePassword, true);
-  await db.exec(`UPDATE "User" SET "roleId" = 2, "mustChangePassword" = false WHERE id = 2`);
-  const chosen = "Manager-promotion-test";
-  const promoted = await send("/test/users/2", { ...executive, temporaryPassword: chosen }, "PUT");
-  assert.equal(promoted.status, 200);
-  assert.equal((await promoted.json()).temporaryPassword, chosen);
-  assert.equal((await (await login(chosen, credentials.email)).json()).mustChangePassword, true);
-  const reset = await send("/test/users/1/temporary-password", {});
-  assert.equal(reset.status, 200);
-  const replacement = await reset.json();
-  assert.equal(replacement.id, 1);
-  assert.equal((await login(password)).status, 401);
-  assert.equal((await (await login(replacement.temporaryPassword)).json()).mustChangePassword, true);
-  const edit = temporaryPassword => send("/test/users/1/temporary-password", { temporaryPassword });
-  assert.equal((await edit("short")).status, 400);
-  assert.equal((await edit("Edited-temp-pass")).status, 200);
-  assert.equal((await login(replacement.temporaryPassword)).status, 401);
-  assert.equal((await (await login("Edited-temp-pass")).json()).mustChangePassword, true);
+  assert.deepEqual((await db.query('SELECT admin,manager,employee FROM "Permission"')).rows,
+    [{admin:true,manager:true,employee:false}]);
+  assert.equal((await send("/test/users", { roleId: 4, accountEnabled: true, rosterUsername: "alex" })).status, 400);
 });
 
 test("admin promotion preserves the employee login, revokes sessions and audits both changes", async t => {

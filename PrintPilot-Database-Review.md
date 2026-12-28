@@ -10,46 +10,46 @@ Provide a **Role-Permission Matrix** for administering role-based access control
 
 For individual reviews, provide a filtered **User-Permission Matrix** showing inherited grants, source role and department or ownership limits. Route individual changes through role assignment and explain the impact of editing a shared role. Avoid physical columns for users or roles. Direct personal exceptions would require a separate decision on precedence, expiry and audit.
 
-The existing frontend/role-permissions.js already renders role columns, checkboxes, locks and per-role saves. Extend it with module sections and a change preview. backend/src/user-admin.js limits editing to manager, employee and executive, prevents non-admin self-role edits and limits non-admin delegation to held grants. Preserve server enforcement, transactional edits and auditing. Detect concurrent edits before replacing a selection.
+The existing frontend/role-permissions.js already renders role columns, checkboxes, locks and per-role saves. Extend it with module sections and a change preview. backend/src/user-admin.js limits editing to manager and employee, prevents non-admin self-role edits and limits non-admin delegation to held grants. Preserve server enforcement, transactional edits and auditing. Detect concurrent edits before replacing a selection.
 
 ### Actual direct grants
 
 Yes indicates a stored pair. A dash means no direct grant. backend/src/access-control.js also checks role, ownership and department scope. The administrator column is protected. Export is classified as view but has its own permission.
 
-|Module|Permission|Purpose|Type|Administrator|Department Manager|Employee|Executive Viewer|
-|---|---|---|---|---|---|---|---|
-|Access|`managers.review`|Review manager account and department-access requests|manage|Yes|-|-|-|
-|Access|`permissions.manage`|Configure permissions for predefined roles|manage|Yes|-|-|-|
-|Access|`roles.assign`|Assign roles and department access|manage|Yes|-|-|-|
-|Access|`roles.view`|View predefined roles and their permissions|view|Yes|-|-|-|
-|Access|`users.create`|Create new portal accounts|manage|Yes|-|-|-|
-|Access|`users.deactivate`|Deactivate portal accounts|manage|Yes|-|-|-|
-|Access|`users.update`|Update existing portal accounts|manage|Yes|-|-|-|
-|Access|`users.view`|View portal accounts|view|Yes|-|-|-|
-|Administration|`agents.manage`|Configure, register and deactivate Print Agents|manage|Yes|-|-|-|
-|Administration|`audit.export`|Export administrative audit records|view|Yes|-|-|-|
-|Administration|`audit.view`|View administrative changes|view|Yes|-|-|-|
-|Administration|`departments.manage`|Create and rename departments|manage|Yes|-|-|-|
-|Administration|`departments.view`|View department information within the assigned scope|view|Yes|Yes|Yes|Yes|
-|Administration|`policies.manage`|Configure print policies|manage|Yes|-|-|-|
-|Administration|`policies.view`|View configured print policies|view|Yes|Yes|Yes|Yes|
-|Administration|`printers.manage`|Configure printer queues|manage|Yes|-|-|-|
-|Administration|`system.settings.manage`|Configure general PrintPilot settings|manage|Yes|-|-|-|
-|Printing|`agents.view`|View agent connections and observed queue activity|view|Yes|-|-|-|
-|Printing|`printers.view`|View printer activity and availability|view|Yes|Yes|-|Yes|
-|Printing|`printjobs.view_all`|View company-wide print activity|view|Yes|-|-|Yes|
-|Printing|`printjobs.view_department`|View print activity for assigned departments|view|Yes|Yes|Yes|-|
-|Printing|`printjobs.view_own`|View personal print activity|view|Yes|-|Yes|-|
-|Quotas|`quotas.approve`|Approve or reject department quota increase requests|manage|Yes|-|-|-|
-|Quotas|`quotas.history.view`|View previous department quota periods within the assigned scope|view|Yes|Yes|Yes|Yes|
-|Quotas|`quotas.manage`|Set and adjust department quota allocations|manage|Yes|-|-|-|
-|Quotas|`quotas.request`|Request additional quota for a managed department|manage|Yes|Yes|-|-|
-|Quotas|`quotas.view`|View shared quota balances within the assigned scope|view|Yes|Yes|Yes|Yes|
-|Reporting|`reports.export`|Export reports within the assigned scope|view|Yes|Yes|-|Yes|
-|Reporting|`reports.view_all`|View company-wide print totals|view|Yes|-|-|Yes|
-|Reporting|`reports.view_department`|View assigned department print totals|view|Yes|Yes|-|-|
-|Reporting|`reports.view_own`|View personal print totals|view|Yes|-|Yes|-|
-|**Totals**|31 actions|55 grants||31|9|7|8|
+|Module|Permission|Purpose|Type|Administrator|Department Manager|Employee|
+|---|---|---|---|---|---|---|
+|Access|`managers.review`|Review manager account and department-access requests|manage|Yes|-|-|
+|Access|`permissions.manage`|Configure permissions for predefined roles|manage|Yes|-|-|
+|Access|`roles.assign`|Assign roles and department access|manage|Yes|-|-|
+|Access|`roles.view`|View predefined roles and their permissions|view|Yes|-|-|
+|Access|`users.create`|Create new portal accounts|manage|Yes|-|-|
+|Access|`users.deactivate`|Deactivate portal accounts|manage|Yes|-|-|
+|Access|`users.update`|Update existing portal accounts|manage|Yes|-|-|
+|Access|`users.view`|View portal accounts|view|Yes|-|-|
+|Administration|`agents.manage`|Configure, register and deactivate Print Agents|manage|Yes|-|-|
+|Administration|`audit.export`|Export administrative audit records|view|Yes|-|-|
+|Administration|`audit.view`|View administrative changes|view|Yes|-|-|
+|Administration|`departments.manage`|Create and rename departments|manage|Yes|-|-|
+|Administration|`departments.view`|View department information within the assigned scope|view|Yes|Yes|Yes|
+|Administration|`policies.manage`|Configure print policies|manage|Yes|-|-|
+|Administration|`policies.view`|View configured print policies|view|Yes|Yes|Yes|
+|Administration|`printers.manage`|Configure printer queues|manage|Yes|-|-|
+|Administration|`system.settings.manage`|Configure general PrintPilot settings|manage|Yes|-|-|
+|Printing|`agents.view`|View agent connections and observed queue activity|view|Yes|-|-|
+|Printing|`printers.view`|View printer activity and availability|view|Yes|Yes|-|
+|Printing|`printjobs.view_all`|View company-wide print activity|view|Yes|-|-|
+|Printing|`printjobs.view_department`|View print activity for assigned departments|view|Yes|Yes|Yes|
+|Printing|`printjobs.view_own`|View personal print activity|view|Yes|-|Yes|
+|Quotas|`quotas.approve`|Approve or reject department quota increase requests|manage|Yes|-|-|
+|Quotas|`quotas.history.view`|View previous department quota periods within the assigned scope|view|Yes|Yes|Yes|
+|Quotas|`quotas.manage`|Set and adjust department quota allocations|manage|Yes|-|-|
+|Quotas|`quotas.request`|Request additional quota for a managed department|manage|Yes|Yes|-|
+|Quotas|`quotas.view`|View shared quota balances within the assigned scope|view|Yes|Yes|Yes|
+|Reporting|`reports.export`|Export reports within the assigned scope|view|Yes|Yes|-|
+|Reporting|`reports.view_all`|View company-wide print totals|view|Yes|-|-|
+|Reporting|`reports.view_department`|View assigned department print totals|view|Yes|Yes|-|
+|Reporting|`reports.view_own`|View personal print totals|view|Yes|-|Yes|
+|**Totals**|31 actions|55 grants||31|9|7|
 
 ## Removal summary
 

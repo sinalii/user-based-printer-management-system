@@ -26,10 +26,8 @@ function buildAdminAnalytics(data, managerCount) {
 function renderAdminAnalytics() {
   const summary = buildAdminAnalytics(adminData, managerSignups.length);
   const { printers, pending } = summary;
-  if (dashboard.role === "admin" || dashboard.role === "executive") {
-    const overviewPrinters = dashboard.role === "executive" && !hasGrant(dashboard, "printjobs.view_all", "printers.manage")
-      ? dashboard.printers : printers;
-    renderAdminOverview(overviewPrinters, pending);
+  if (dashboard.role === "admin") {
+    renderAdminOverview(printers, pending);
   }
   renderPrinterAnalytics(summary);
   renderHeldJobs();

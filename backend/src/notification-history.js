@@ -13,7 +13,6 @@ function visibleTargets(user) {
       "quota-approvals": may("quotas.approve"), "manager-approvals": may("managers.review"),
       "printer-approvals": may("printers.manage") && may("agents.manage"), printer: printers, "directory-sync": may("system.settings.manage"),
     },
-    executive: { "printer-health": printers, "print-alerts": may("printjobs.view_all"), quota: quotas },
     manager: user.departmentId ? { quota: quotas, request: may("quotas.request") } : {},
   }[user.role] || {};
   return Object.keys(allowed).filter(key => allowed[key]);

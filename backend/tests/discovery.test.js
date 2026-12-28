@@ -78,7 +78,7 @@ test("non-domain installations need queue approval, isolate PCs and rebind only 
   await review(second,"enable");
   assert.deepEqual(await discover("b"),[b]);
   const remove = () => fetch("http://127.0.0.1:" + server.address().port + "/printers/" + b.queueId, { method:"DELETE" });
-  user.role = "executive";
+  user.role = "employee";
   assert.equal((await remove()).status,403);
   user.role = "admin";
   assert.equal((await remove()).status,200);

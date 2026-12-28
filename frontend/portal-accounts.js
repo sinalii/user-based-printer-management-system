@@ -39,18 +39,8 @@ function createPortalAccounts() {
       field.disabled = field.closest("label").hidden = picking || (key !== "accountEnabled" && dashboard.role !== "admin");
     }
     if (!editingPortalUser) text("portal-user-heading", picking ? "Grant administrator access" : "Add portal account");
-    const executive = selected?.role === "executive";
-    const promoting = executive && editingPortalUser && editingPortalUser.role !== "executive";
-    const password = $("executive-password");
-    password.disabled = password.closest("label").hidden = !executive || editingPortalUser?.role === "executive" || dashboard.role !== "admin";
-    $("generate-executive-password").hidden = password.disabled;
-    password.value = "";
-    $("portal-password-note").hidden = !promoting && (Boolean(editingPortalUser) || !(manager || executive));
-    text("portal-password-note", promoting
-      ? "Enter 8 to 64 characters or generate a temporary password. Saving signs the user out and displays the new password once. They must change it at next sign-in."
-      : executive
-        ? "Choose 8 to 64 characters or leave the field blank to generate a password. The executive must change it at first sign-in."
-        : "Saving generates a temporary password. Share it securely with the user for their first sign-in.");
+    $("portal-password-note").hidden = Boolean(editingPortalUser) || !manager;
+    text("portal-password-note", "Saving generates a temporary password. Share it securely with the user for their first sign-in.");
     if (administrator && editingPortalUser?.role !== "admin") {
       $("portal-password-note").hidden = false;
       text("portal-password-note", "Administrator access replaces the current role and applies across all departments. The user signs in again with their existing email and password.");
@@ -79,7 +69,7 @@ function createPortalAccounts() {
     form.elements.roleId.replaceChildren(...accessData.roles.filter(({ role }) => {
       if (role === "admin") return dashboard.role === "admin" && hasGrant(dashboard, "users.update") &&
         hasGrant(dashboard, "roles.assign") && (!account || account.role === "admin" || eligibleForAdmin(account));
-      return Boolean(account) || role === "employee" || (dashboard.role === "admin" && ["executive", "manager"].includes(role));
+      return Boolean(account) || role === "employee" || (dashboard.role === "admin" && role === "manager");
     })
       .map(({ id, name }) => new Option(name, String(id))));
     const employee = accessData.roles.find(({ role }) => role === "employee");
@@ -135,8 +125,8 @@ function createPortalAccounts() {
     }
     if (dashboard.role === "admin" && canEdit && !protectedAccount && account.accountEnabled && account.rosterActive &&
         !account.isSignupPending && account.username !== dashboard.username &&
-        (account.role === "executive" || (account.role === "manager" && account.needsTemporaryPassword))) {
-      const issue = element("button", account.role === "executive" ? "Reset password" : "Issue temporary password");
+        account.role === "manager" && account.needsTemporaryPassword) {
+      const issue = element("button", "Issue temporary password");
       issue.type = "button";
       issue.addEventListener("click", () => run(async () => {
         if (!confirm("Replace the password for " + account.email + " and sign them out?")) return;
@@ -239,16 +229,10 @@ function createPortalAccounts() {
     renderPortalUserForm();
   });
   $("portal-user-role").addEventListener("change", toggleManagerDepartments);
-  $("generate-executive-password").addEventListener("click", () => {
-    const bytes = crypto.getRandomValues(new Uint8Array(18));
-    $("executive-password").value = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_");
-    text("portal-password-note", "Password generated. Click Save user to apply it and see the password for sharing.");
-  });
-  submit("portal-user-form", "status", async ({ adminAccountId, rosterUsername, roleId, accountEnabled, departmentId, displayName, temporaryPassword }) => {
+  submit("portal-user-form", "status", async ({ adminAccountId, rosterUsername, roleId, accountEnabled, departmentId, displayName }) => {
     const body = {
       rosterUsername, displayName, accountEnabled: accountEnabled === "true",
       roleId: Number(roleId),
-      ...(temporaryPassword ? { temporaryPassword } : {}),
       departmentId: departmentId ? Number(departmentId) : null,
     };
     const selected = accessData.roles.find(role => role.id === body.roleId);
@@ -270,7 +254,6 @@ function createPortalAccounts() {
     }
     const path = target ? "/users/" + target.id : "/users";
     const credentials = await request(adminPath(path), { method: target ? "PUT" : "POST", body });
-    $("executive-password").value = "";
     if (credentials?.temporaryPassword) showTemporaryPassword(credentials);
     editingPortalUser = null;
     await load();
@@ -281,7 +264,6 @@ function createPortalAccounts() {
   function reset() {
     editingPortalUser = null;
     if (dialog.open) dialog.close();
-    $("executive-password").value = "";
   }
 
   return { render: renderPortalAccess, reset };

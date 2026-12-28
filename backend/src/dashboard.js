@@ -7,7 +7,7 @@ const { sessionToken } = require("./dashboard-auth");
 const { accountAccess, has, printScope, departmentScope, scopedJobs } = require("./access-control");
 const { sendReport } = require("./reports");
 
-const personalUsageRole = (user) => ["admin", "manager", "executive"].includes(user.role);
+const personalUsageRole = (user) => ["admin", "manager"].includes(user.role);
 const personalDepartmentId = (user) => user.role === "manager" ? user.departmentId : user.homeDepartmentId;
 const canViewPersonalJobs = (user) => has(user, "printjobs.view_own") ||
   (personalUsageRole(user) && (has(user, "printjobs.view_all") || has(user, "printjobs.view_department")));

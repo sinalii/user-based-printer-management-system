@@ -33,7 +33,6 @@ function createNotifications() {
       case "request": return ["requests", "requests-table"];
       case "manager-approvals": return ["requests", "account-requests"];
       case "directory-sync": return ["settings", "directory-health"];
-      case "print-alerts": return ["activity", "activity"];
       case "quota": return ["overview", dashboard.role === "manager" ? "quota-summary" : "organisation-quota-section"];
       case "printer-approvals": return ["master-printers", "pending-printers"];
       case "printer":
@@ -50,11 +49,6 @@ function createNotifications() {
     if (target === "quota-approvals" || target === "request") {
       $("request-filter").value = active && target === "quota-approvals" ? "pending" : "";
       renderQuotaRequests();
-    }
-    if (target === "print-alerts") {
-      for (const field of ["job-search", "job-printer", "job-department", "job-decision"]) $(field).value = "";
-      $("job-period").value = active ? "today" : "month";
-      adminJobs.reset(0);
     }
     // Run the router even when the user is already on this page.
     if (location.hash !== "#" + page) history.pushState(null, "", "#" + page);
@@ -136,7 +130,7 @@ function createNotifications() {
   async function refreshNotifications() {
     if (saving) return;
     clearTimeout(notificationTimer);
-    if (!["admin", "executive", "manager"].includes(dashboard?.role)) {
+    if (!["admin", "manager"].includes(dashboard?.role)) {
       clearNotifications();
       return;
     }

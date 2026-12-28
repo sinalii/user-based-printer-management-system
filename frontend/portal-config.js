@@ -49,8 +49,8 @@ const accountGrants = managementPages.users;
 const roleGrants = managementPages.roles;
 const jobGrants = ["printjobs.view_all", "printjobs.view_department", "printjobs.view_own"];
 const hasGrant = (user, ...codes) => codes.some((code) => user?.permissions.includes(code));
-const roleLabels = { admin: "Administrator", executive: "Executive Viewer", manager: "Department Manager", employee: "Employee" };
-const hasPersonalPage = (user) => ["admin", "manager", "executive"].includes(user?.role);
+const roleLabels = { admin: "Administrator", manager: "Department Manager", employee: "Employee" };
+const hasPersonalPage = (user) => ["admin", "manager"].includes(user?.role);
 const canExportUsage = (user) => hasGrant(user, "reports.export") &&
   hasGrant(user, "reports.view_all", "reports.view_department", "reports.view_own");
 

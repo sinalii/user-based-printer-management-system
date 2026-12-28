@@ -79,7 +79,14 @@ function registerAdminAnalytics(router, pool) {
         !Number.isSafeInteger(offset) || offset < 0 || offset > 2147483647) return res.sendStatus(400);
     const daily = req.query.group === "employee";
     if (daily && (!department || !["", "today"].includes(period))) return res.sendStatus(400);
-    const filtered = `SELECT ${employeeKey} AS employee, j."jobId", j."userId", j.owner, j."employeeName", j."departmentName",
+    const overview = req.query.group === "overview";
+    const site = req.query.site ?? "";
+    const date = req.query.date ?? "";
+    const status = req.query.status ?? "";
+    if (overview && (typeof site !== "string" || site.includes("\0") || typeof date !== "string" ||
+        (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) ||
+        !["", "Printed", "Blocked", "Held", "Unconfirmed"].includes(status))) return res.sendStatus(400);
+    const filtered = `SELECT ${overview ? 'j."departmentId",' : ''} ${employeeKey} AS employee, j."jobId", j."userId", j.owner, j."employeeName", j."departmentName",
               j."queueId", q.name AS printer, j."sourceComputerName", j."documentName", j.pages,
               j.decision, j.reason, j."createdAt", j."printedPages"
        FROM ${printHistory} j
@@ -98,6 +105,23 @@ function registerAdminAnalytics(router, pool) {
          AND ($7::text = '' OR ${employeeKey} = $7)
          AND (NOT $8::boolean OR date_trunc('month', ${jobDay}) = date_trunc('month', ${today}))
          AND ($3::int IS DISTINCT FROM 0 OR ${jobDay} = ${today})`;
+    const params = [term.trim(), decision, ({ today: 0, week: 6, month: 29 })[period] ?? null, offset,
+      department === "" ? null : Number(department), queueId, employee, period === "current-month"];
+    if (overview) {
+      const { rows } = await pool.query(`
+        WITH history AS (
+          SELECT j.*, d.site, d."localName", CASE WHEN j.decision = 'block' THEN 'Blocked'
+            WHEN j.decision = 'hold' THEN 'Held' WHEN j."printedPages" IS NOT NULL THEN 'Printed'
+            ELSE 'Unconfirmed' END AS status
+          FROM (${filtered}) j LEFT JOIN "SiteDepartment" d ON d.id = j."departmentId"
+          WHERE ($9::text = '' OR d.site = $9) AND ($10::text = '' OR to_char(${jobDay}, 'YYYY-MM-DD') = $10)
+        )
+        SELECT *, count(*) OVER () AS total, sum("printedPages") OVER () AS printed,
+          count(*) FILTER (WHERE status = 'Blocked') OVER () AS blocked
+        FROM history WHERE $11::text = '' OR status = $11
+        ORDER BY "createdAt" DESC, "queueId", "jobId" LIMIT 8 OFFSET $4`, [...params, site, date, status]);
+      return res.json({ jobs: rows, hasNext: offset + rows.length < Number(rows[0]?.total ?? 0) });
+    }
     // Page employees after grouping so a busy employee never spans summary pages.
     const sql = daily ? `
       WITH matching AS (
@@ -107,10 +131,7 @@ function registerAdminAnalytics(router, pool) {
       FROM matching j WHERE day = (SELECT max(day) FROM matching)
       GROUP BY employee ORDER BY max("createdAt") DESC, employee LIMIT 51 OFFSET $4`
       : `${filtered} ORDER BY j."createdAt" DESC, j."queueId", j."jobId" LIMIT 51 OFFSET $4`;
-    const { rows } = await pool.query(sql,
-      [term.trim(), decision, ({ today: 0, week: 6, month: 29 })[period] ?? null, offset,
-        department === "" ? null : Number(department), queueId, employee, period === "current-month"],
-    );
+    const { rows } = await pool.query(sql, params);
     res.json({ jobs: rows.slice(0, 50), hasNext: rows.length > 50 });
   });
 
@@ -232,7 +253,7 @@ async function adminAnalytics(pool, user) {
       WHERE ${jobDay} BETWEEN ${today} - 29 AND ${today} GROUP BY 1 ORDER BY pages DESC, department`),
     run(allJobs, `SELECT j.decision, count(*)::int AS count FROM "PrintJob" j
       WHERE j.decision IS NOT NULL AND ${jobDay} >= ${today} - 29 GROUP BY j.decision ORDER BY j.decision`),
-    run(may("quotas.approve") || (user?.role === "executive" && (may("quotas.view") || may("quotas.manage"))),
+    run(may("quotas.approve"),
       'SELECT status, count(*)::int AS count FROM "QuotaRequest" GROUP BY status'),
     run(may("system.settings.manage"), `SELECT "startedAt", "finishedAt", status, "computerCount", error
       FROM "DirectorySyncRun" ORDER BY id DESC LIMIT 5`),

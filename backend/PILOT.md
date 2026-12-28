@@ -67,7 +67,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Setup-Admin.ps1
 
 Confirm that AD sync has populated the workstation roster with work emails. Serve the portal over HTTPS for employee registration.
 
-Employees open **Set up employee access**, request a code at their roster email, and enter it with their chosen portal password. The code expires after 10 minutes. Future sign-ins use that password. Managers request a department and await administrator approval. Executives are created by an administrator, who can also create manager accounts. Those accounts use a temporary password that must be changed on first sign-in.
+Employees open **Set up employee access**, request a code at their roster email, and enter it with their chosen portal password. The code expires after 10 minutes. Future sign-ins use that password. Managers request a department and await administrator approval. Administrators can also create manager accounts. Those accounts use a temporary password that must be changed on first sign-in.
 
 For employee verification email, configure the following on the backend and restart it.
 

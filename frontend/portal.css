@@ -280,22 +280,6 @@ label span, .secondary { color: var(--muted); font-weight: 400; }
 @media (max-width: 600px) {
   .personal-quota-bars { grid-template-columns: minmax(0, 1fr); }
 }
-.executive-activity-link {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.4rem;
-  border-radius: 16px;
-  background: var(--deep);
-  color: white;
-  text-decoration: none;
-}
-.executive-activity-link:hover { background: #1d548b; }
-.executive-activity-link strong, .executive-activity-link small { display: block; }
-.executive-activity-link small { margin-top: .2rem; color: #e1edfc; }
-.executive-activity-link > span:last-child { font-size: 1.5rem; }
-.executive-quota-ring { margin-bottom: .25rem; }
 
 @media (max-width: 800px) {
   .manager-workspace #department-overview-grid { grid-template-columns: minmax(0, 1fr); }

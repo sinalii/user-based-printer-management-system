@@ -95,7 +95,6 @@ model Permission {
   admin      Boolean @default(false)
   manager    Boolean @default(false)
   employee   Boolean @default(false)
-  executive  Boolean @default(false)
 }
 
 // Active Directory and workstation assignments

@@ -4,7 +4,6 @@ function workspaceContext(user) {
     admin: role === "admin",
     manager: role === "manager",
     employee: role === "employee",
-    executive: role === "executive",
     canRequest: hasGrant(user, "quotas.request") && user.managedDepartmentId != null,
     canReviewAccounts: hasGrant(user, "managers.review"),
     canApprove: hasGrant(user, "quotas.approve"),
@@ -12,15 +11,15 @@ function workspaceContext(user) {
   };
 }
 
-function workspacePages({ admin, employee, executive, canRequest }) {
+function workspacePages({ admin, employee, canRequest }) {
   const approvals = canRequest || hasGrant(dashboard, "quotas.approve", "managers.review");
   const showSharedActivity = employee ? hasGrant(dashboard, "printjobs.view_all", "printjobs.view_department") :
     hasGrant(dashboard, ...jobGrants);
-  const overview = { executive: "Executive Overview", manager: "Department overview", employee: "Dashboard" };
+  const overview = { manager: "Department overview", employee: "Dashboard" };
   const pages = {
     overview: admin ? adminPages.overview : [overview[dashboard.role], "Review printing and quota usage."],
     ...(hasPersonalPage(dashboard) ? { "my-usage": ["My Print Usage", "Review your own print history and shared department quota."] } : {}),
-    ...(showSharedActivity ? { activity: executive ? ["Employee Print Activity", "Search and review recorded print jobs."] :
+    ...(showSharedActivity ? { activity:
       admin ? adminPages.activity : ["Print activity", "Review the latest recorded print decisions."] } : {}),
     ...(approvals ? { requests: adminPages.requests } : {}),
     ...Object.fromEntries(Object.entries(managementPages)
@@ -35,7 +34,7 @@ function workspacePages({ admin, employee, executive, canRequest }) {
   return { pages, showSharedActivity };
 }
 
-function showPanels({ personalPage, pages, executive, page, singlePage }) {
+function showPanels({ personalPage, pages, page, singlePage }) {
   document.querySelectorAll("[data-panel]").forEach((node) => {
     if (personalPage || node.id === "my-usage") {
       node.hidden = !personalPage || node.id !== "my-usage";
@@ -43,11 +42,7 @@ function showPanels({ personalPage, pages, executive, page, singlePage }) {
     }
     const includeSection = Object.hasOwn(pages, node.id) &&
       (node.id !== "departments" || hasGrant(dashboard, "departments.manage"));
-    if (executive) {
-      const showInline = includeSection && node.id !== "activity" &&
-        (node.id !== "reports" || hasGrant(dashboard, "audit.view", "audit.export"));
-      node.hidden = page === "activity" ? node.id !== "activity" : !showInline;
-    } else node.hidden = singlePage ? !includeSection : node.id !== page;
+    node.hidden = singlePage ? !includeSection : node.id !== page;
   });
 }
 
@@ -55,7 +50,7 @@ function route() {
   let hash = location.hash.slice(1);
   if (!dashboard) return access.render(hash);
   const context = workspaceContext(dashboard);
-  const { admin, employee, executive, manager, canRequest } = context;
+  const { admin, employee, manager, canRequest } = context;
   if (admin) {
     const alias = Object.hasOwn(adminAliases, hash) ? adminAliases[hash] : null;
     if (alias) {
@@ -63,21 +58,22 @@ function route() {
       history.replaceState(null, "", "#" + hash);
     }
   }
-  const { pages, showSharedActivity } = workspacePages(context);
-  const singlePage = manager || employee || executive;
+  const { pages } = workspacePages(context);
+  const singlePage = manager || employee;
   const personalPage = hash === "my-usage" && hasPersonalPage(dashboard);
   const wasPersonalPage = !$("my-usage").hidden;
-  const page = personalPage ? "my-usage" : executive && hash === "activity" && showSharedActivity ? "activity" :
+  const page = personalPage ? "my-usage" :
     singlePage ? "overview" : Object.hasOwn(pages, hash) ? hash : "overview";
-  const switchedExecutivePage = executive && (page === "activity") === $("activity").hidden;
   text("heading", pages[page][0]);
   text("page-description", pages[page][1]);
-  showPanels({ personalPage, pages, executive, page, singlePage });
+  showPanels({ personalPage, pages, page, singlePage });
   monitorActiveQueue(admin && page === "analytics" && hasGrant(dashboard, "agents.view"));
-  employeeActivity(admin && page === "overview" && context.canSeeAllJobs);
+  const reviewJobs = admin && page === "overview" && context.canSeeAllJobs;
+  employeeActivity(reviewJobs && $("overview-dashboard").hidden);
+  overviewDashboard.monitor(reviewJobs && !$("overview-dashboard").hidden);
   if (page === "departments") adminJobs.renderDepartment();
   if (hasGrant(dashboard, "printjobs.view_all") && !$("activity").hidden) adminJobs.render();
-  if (switchedExecutivePage || personalPage !== wasPersonalPage) window.scrollTo(0, 0);
+  if (personalPage !== wasPersonalPage) window.scrollTo(0, 0);
   else if (singlePage && page === "overview" && hash !== "overview" && Object.hasOwn(pages, hash) && !$(hash).hidden)
     $(hash).scrollIntoView({ block: "start" });
   document.querySelectorAll("[data-page]").forEach((link) => {
@@ -86,7 +82,6 @@ function route() {
   });
   $("open-request").hidden = admin || !canRequest || !["overview", "requests"].includes(page);
   $("overview-usage-export").hidden = !singlePage || page !== "overview" || !canExportUsage(dashboard);
-  $("executive-activity-back").hidden = !executive || page !== "activity";
   $("personal-usage-link").hidden = dashboard.role === "admin" || !hasPersonalPage(dashboard) || page !== "overview";
   $("personal-usage-back").hidden = !personalPage;
   if (personalPage) printActivity.showPersonalPage(wasPersonalPage);

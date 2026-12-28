@@ -39,6 +39,9 @@ function registerAdmin(app, pool) {
         ${printerHealth},
         count(j."jobId") AS jobs,
         COALESCE(sum(j."printedPages"), 0) AS pages,
+        COALESCE(sum(j."printedPages") FILTER (WHERE j."createdAt" >=
+          (date_trunc('month', now() AT TIME ZONE 'Asia/Colombo') AT TIME ZONE 'Asia/Colombo')
+          AND j."createdAt" <= now()), 0) AS "printedThisMonth",
         COALESCE(sum(j."printedPages") FILTER (WHERE (j."createdAt" AT TIME ZONE 'Asia/Colombo')::date BETWEEN
             (now() AT TIME ZONE 'Asia/Colombo')::date - 29 AND (now() AT TIME ZONE 'Asia/Colombo')::date), 0) AS "printedLast30",
         max(j."createdAt") AS "lastActivity"

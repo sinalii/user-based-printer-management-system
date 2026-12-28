@@ -76,15 +76,11 @@ test("notifications enforce role, grants, department, requester and system setti
   const managerItems = (await feed("manager")).items;
   assert.deepEqual(managerItems.map(item => item.target), ["quota", "request"]);
   assert.equal(managerItems[1].id, 1);
-  assert.deepEqual((await feed("executive")).items.map(item => item.target),
-    ["printer-health", "print-alerts", "quota", "quota"]);
   const { quotaUsage } = require("../src/print-history");
   const usage = await db.query(`SELECT used FROM ${quotaUsage} q ORDER BY "departmentId", period DESC`);
   assert.deepEqual(usage.rows.map(row => row.used), [60, 100, 10]);
   assert.deepEqual(await titles("manager", grants, null), []);
-  assert.deepEqual(await titles("executive"), ["Organization printer health", "Organization print alerts today",
-    "Quota running low · Sales", "Quota updated · Finance"]);
-  for (const role of ["admin", "executive", "manager"]) assert.deepEqual(await titles(role, []), []);
+  for (const role of ["admin", "manager"]) assert.deepEqual(await titles(role, []), []);
   assert.deepEqual(await feed("employee"), {enabled: false, items: []});
   await db.exec('UPDATE "SystemSetting" SET "notificationsEnabled" = false');
   assert.deepEqual(await feed("manager"), {enabled: false, items: []});

@@ -22,7 +22,7 @@ function printScope(user, module = "printjobs") {
 }
 
 function departmentScope(user) {
-  if (user.role === "admin" || user.role === "executive") return null;
+  if (user.role === "admin") return null;
   const departmentId = user.role === "manager" ? user.departmentId : user.homeDepartmentId;
   return departmentId === null ? [] : [departmentId];
 }
