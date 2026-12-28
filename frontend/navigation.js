@@ -67,7 +67,7 @@ function route() {
   text("heading", pages[page][0]);
   text("page-description", pages[page][1]);
   showPanels({ personalPage, pages, page, singlePage });
-  monitorActiveQueue(admin && page === "analytics" && hasGrant(dashboard, "agents.view"));
+  monitorActiveQueue(admin && page === "master-printers" && hasGrant(dashboard, "agents.view"));
   const reviewJobs = admin && page === "overview" && context.canSeeAllJobs;
   employeeActivity(reviewJobs && $("overview-dashboard").hidden);
   overviewDashboard.monitor(reviewJobs && !$("overview-dashboard").hidden);

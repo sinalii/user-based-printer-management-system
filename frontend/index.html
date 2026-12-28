@@ -95,7 +95,6 @@
         <div class="nav-group">
           <h2 class="admin-only" hidden>Dashboards</h2>
           <a href="#overview" data-page="overview" data-icon="home" id="overview-nav">Overview</a>
-          <a href="#analytics" data-page="analytics" data-icon="chart" class="admin-only" hidden>Printers &amp; Analytics</a>
         </div>
         <div class="nav-group">
           <h2 class="admin-only" hidden>Management &amp; Data Entry</h2>
@@ -305,20 +304,6 @@
           <section class="card admin-only" hidden><h2>Approved Managers</h2><div class="table" id="approved-managers"></div></section>
           <section class="card admin-only" hidden><h2>Held Print Jobs</h2><div class="table" id="held-jobs"></div></section>
         </div>
-        <div id="analytics" data-panel hidden>
-          <div id="printer-metrics" class="metrics"></div>
-          <div class="overview-grid">
-            <section class="card"><h2 id="printer-utilization-chart-heading">Print Volume by Printer</h2><p class="secondary">Confirmed printed pages · Last 30 days</p><div id="printer-utilization-chart" class="usage-chart"></div></section>
-            <section class="card"><h2 id="department-usage-chart-heading">Department Usage</h2><p class="secondary">Confirmed printed pages · Last 30 days</p><div id="department-usage-chart" class="usage-chart"></div></section>
-          </div>
-          <section class="card"><div class="section-heading"><h2>Printer Inventory &amp; Host Mapping</h2><a href="#master-printers">Manage printers</a></div><div class="table" id="printer-analytics"></div></section>
-          <section class="card"><h2>Registered Windows Agents</h2><div class="table" id="agent-table"></div></section>
-          <section class="card">
-            <div class="section-heading"><h2>Active Print Queue</h2><span id="queue-check" class="secondary"></span></div>
-            <p class="secondary">Checks every second while this page is visible. Short jobs can finish between checks.</p>
-            <div class="table" id="observations"></div>
-          </section>
-        </div>
         <div id="users" data-panel hidden>
           <section class="card">
             <h2 id="portal-user-heading">Add portal account</h2>
@@ -406,6 +391,7 @@
           </section>
         </div>
         <div id="master-printers" data-panel hidden>
+          <div id="printer-metrics" class="metrics"></div>
           <section class="card" id="discovery-controls">
             <div class="section-heading"><h2>Printer management</h2>
               <a id="download-agent" href="/api/dashboard/admin/installer" download>Download Windows agent</a>
@@ -424,6 +410,13 @@
           <section class="card" id="registered-section"><h2>Registered printers</h2><div class="table" id="printer-inventory"></div></section>
           <section class="card" id="rejected-section" hidden><h2>Rejected and revoked</h2>
             <div class="table" id="rejected-printers"></div></section>
+          <section class="card"><h2>Printer Inventory &amp; Host Mapping</h2><div class="table" id="printer-analytics"></div></section>
+          <section class="card"><h2>Registered Windows Agents</h2><div class="table" id="agent-table"></div></section>
+          <section class="card">
+            <div class="section-heading"><h2>Active Print Queue</h2><span id="queue-check" class="secondary"></span></div>
+            <p class="secondary">Checks every second while this page is visible. Short jobs can finish between checks.</p>
+            <div class="table" id="observations"></div>
+          </section>
         </div>
       </main>
     </div>

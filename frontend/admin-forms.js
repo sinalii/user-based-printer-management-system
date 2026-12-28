@@ -132,7 +132,7 @@ let printerTab;
 function selectPrinterTab(tab) {
   printerTab = tab;
   for (const key of ["pending", "registered", "rejected"]) {
-    $(key + "-section").hidden = key !== tab;
+    $(key + "-section").hidden = key !== tab || !hasGrant(dashboard, "printers.manage", "agents.manage");
     $("show-" + key).classList.toggle("primary", key === tab);
   }
 }

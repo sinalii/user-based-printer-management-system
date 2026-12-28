@@ -1,5 +1,5 @@
 function buildAdminAnalytics(data, managerCount) {
-  const { printerStates, departmentUsage, approvals, decisions } = data.analytics;
+  const { printerStates, approvals, decisions } = data.analytics;
   const states = new Map(printerStates.map((state) => [state.id, state]));
   const locations = new Map(data.departments.map(d => [d.id, d.site + " / " + d.localName]));
   const printers = data.printers.map(printer => ({
@@ -8,15 +8,8 @@ function buildAdminAnalytics(data, managerCount) {
   const approvalCounts = Object.fromEntries(approvals.map(({ status, count }) => [status, count]));
   const pending = (approvalCounts.pending ?? 0) + managerCount;
   const printedPages = printers.reduce((total, printer) => total + Number(printer.pages), 0);
-  const departmentsByUsage = new Map(data.departments.map(({ name }) => [name, "0"]));
-  for (const { department, pages } of departmentUsage) departmentsByUsage.set(department, pages);
-  const printerUsage = printers.map(({ id, name, location, printedLast30, pages }) => [name + " (" + location + ")", printedLast30 ?? pages, id]);
-  const departmentTotals = [...departmentsByUsage].map(([name, pages]) => [name ?? "Unassigned", pages]);
-  const byPages = (left, right) => Number(right[1]) - Number(left[1]);
   return {
     printers, approvalCounts, pending, printedPages, managerCount,
-    printerUsage: printerUsage.sort(byPages),
-    departmentTotals: departmentTotals.sort(byPages),
     assigned: printers.filter((printer) => printer.departmentId != null).length,
     requestCount: approvals.reduce((sum, { count }) => sum + count, 0),
     blocked: decisions.find(({ decision }) => decision === "block")?.count ?? 0,
@@ -66,13 +59,11 @@ function printerActions(printer) {
   return group;
 }
 
-function renderPrinterAnalytics({ printers, assigned, printedPages, printerUsage, departmentTotals }) {
+function renderPrinterAnalytics({ printers, assigned, printedPages }) {
   metrics("printer-metrics", [
     ["Registered printers", printers.length], ["Printers assigned to departments", assigned],
     ["Registered agents", dashboard.agents.length],
   ]);
-  usageBars("printer-utilization-chart", printerUsage, "Register a printer to see its print volume.");
-  usageBars("department-usage-chart", departmentTotals, "No departments or department print activity to display.");
   const manage = dashboard.role === "admin" && hasGrant(dashboard, "printers.manage") && hasGrant(dashboard, "agents.manage");
   table("printer-analytics", ["Name", "Status", ...(manage ? ["Actions"] : []), "Printer ID", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
     printers.map((p) => [p.name, printerBadge(p), ...(manage ? [printerActions(p)] : []), p.id, p.location, p.windowsQueue, p.hosts, p.registeredAgents,

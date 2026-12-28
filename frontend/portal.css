@@ -153,7 +153,6 @@ label span, .secondary { color: var(--muted); font-weight: 400; }
 .sidebar nav:not(.grouped-nav) [data-page="overview"] { order: 0; }
 .sidebar nav:not(.grouped-nav) [data-page="activity"] { order: 1; }
 .sidebar nav:not(.grouped-nav) #usage-export { order: 2; }
-.sidebar nav:not(.grouped-nav) [data-page="analytics"] { order: 3; }
 .sidebar nav:not(.grouped-nav) [data-page="quota"] { order: 4; }
 .sidebar nav:not(.grouped-nav) [data-page="requests"] { order: 5; }
 .sidebar nav:not(.grouped-nav) [data-page="users"] { order: 6; }

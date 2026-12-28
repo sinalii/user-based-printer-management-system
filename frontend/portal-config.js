@@ -18,7 +18,6 @@ const dayFormat = new Intl.DateTimeFormat("sv-SE", {
 ﻿const adminPages = {
   overview: ["Dashboard", "Review print operations across departments."],
   activity: ["Print Jobs", "Review the latest print decisions."],
-  analytics: ["Printers & Analytics", "Track recorded print volume and queue activity."],
   quota: ["Budget Quota Allocation", "Create daily, weekly, or monthly plans and review department usage."],
   "quota-create": ["Budget Quota Plan", "Set a shared daily, weekly, or monthly page allowance."],
   users: ["Users & Access", "Add employees from the workstation roster and assign roles."],
@@ -32,15 +31,14 @@ const dayFormat = new Intl.DateTimeFormat("sv-SE", {
   "master-printers": ["Printers", "Review installations and manage print queues."],
 };
 
-const adminAliases = { dashboard: "overview", jobs: "activity", printers: "analytics", approvals: "requests", "manager-accounts": "requests", agents: "analytics" };
+const adminAliases = { dashboard: "overview", jobs: "activity", printers: "master-printers", analytics: "master-printers", approvals: "requests", "manager-accounts": "requests", agents: "master-printers" };
 const managementPages = {
-  analytics: ["agents.view", "agents.manage", "printers.manage"],
   quota: ["quotas.manage"],
   "quota-create": ["quotas.manage"],
   users: ["users.view", "users.create", "users.update", "users.deactivate"],
   roles: ["roles.view", "roles.assign", "permissions.manage"],
   departments: ["departments.manage", "departments.view"],
-  "master-printers": ["printers.manage", "agents.manage"],
+  "master-printers": ["printers.manage", "agents.manage", "agents.view"],
   policies: ["policies.view", "policies.manage"],
   reports: ["audit.view", "audit.export", "reports.view_all"],
   settings: ["system.settings.manage"],

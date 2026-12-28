@@ -109,7 +109,7 @@ function renderOperationalInsights(today, pending, { attention, total }) {
     [today.blocked, "Blocked jobs today", "Review enforcement decisions", "#activity"],
     [today.quotaExceptions, "Quota exceptions today", "Review quota plans", hasGrant(dashboard, "quotas.manage") ? "#quota" : null],
     [pending, "Pending approvals", "Quota requests awaiting review", hasGrant(dashboard, "quotas.approve", "managers.review") ? "#requests" : null],
-    [attention, "Queues needing attention", "Agents without a recent healthy check-in", hasGrant(dashboard, "agents.view", "printers.manage") ? "#analytics" : null],
+    [attention, "Queues needing attention", "Agents without a recent healthy check-in", hasGrant(dashboard, ...managementPages["master-printers"]) ? "#master-printers" : null],
   ].filter(([count]) => count > 0);
   $("operational-insights").replaceChildren(...(insights.length ? insights.map(([count, label, action, href]) => {
     const detail = element(href ? "a" : "span", action);

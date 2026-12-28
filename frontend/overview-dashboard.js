@@ -29,7 +29,7 @@ const overviewDashboard = (() => {
     "M4 12L10 18L21 6",
   ];
   const pagesOf = (p) => Number(p.printedThisMonth ?? 0);
-  const canAnalytics = () => hasGrant(dashboard, ...managementPages.analytics);
+  const canOpenPrinters = () => hasGrant(dashboard, ...managementPages["master-printers"]);
   function monthlyPlans() {
     return access.showQuota
       ? dashboard.quotas.filter((q) => q.periodType === "monthly" && quotaPlanActive(q, today))
@@ -63,7 +63,7 @@ const overviewDashboard = (() => {
         "Printers online",
         health.healthy + " / " + health.total,
         health.attention + " needing attention",
-        canAnalytics() ? "analytics" : "",
+        canOpenPrinters() ? "master-printers" : "",
       ],
       (access.showPending || hasGrant(dashboard, "managers.review")) && [
         "Awaiting review",
@@ -161,11 +161,25 @@ const overviewDashboard = (() => {
       .join("")}</div>
 ${rows.length ? `<button class=tableSize>${tableSizeLabel(wide)}</button>${usageRings(rows)}` : "<p class=pad>No departments registered.</p>"}`;
   }
-  function ranking() {
-    const ranked = [...departments].sort((a, b) => b.pages - a.pages || a.name.localeCompare(b.name));
+  function ranking(group, rows, description) {
+    const ranked = [...rows].sort((a, b) => b.pages - a.pages || a.name.localeCompare(b.name));
     const peak = ranked[0]?.pages || 1;
-    return `<section><div class="row pad"><div><h2>Print usage by department</h2><p>Pages printed across all printers in each department, highest to lowest</p></div><small>Month to date · ${today}</small></div>
-<ol class=ranking>${ranked.map((d) => `<li><strong>${esc(d.site)}.${esc(d.localName)}</strong><div class=track aria-hidden=true><span style="width:${(100 * d.pages) / peak}%"></span></div><b>${fmt(d.pages)}</b></li>`).join("")}</ol></section>`;
+    const bars = ranked.map(({ name, pages, location }) =>
+      `<li><div><strong>${esc(name)}</strong>${location ? `<small>${esc(location)}</small>` : ""}</div><div class=track aria-hidden=true><span style="width:${(100 * pages) / peak}%"></span></div><b>${fmt(pages)}</b></li>`
+    ).join("");
+    return `<section><div class="row pad"><div><h2>Print usage by ${group}</h2><p>${description}</p></div><small>Month to date ? ${today}</small></div>
+${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers.</p>"}</section>`;
+  }
+  function departmentRanking() {
+    return ranking("department", departments.map(d => ({
+      name: `${d.site}.${d.localName}`, pages: d.pages,
+    })), "Pages printed across all printers in each department, highest to lowest");
+  }
+  function printerRanking() {
+    const locations = new Map(departments.map(d => [d.id, `${d.site} / ${d.localName}`]));
+    return ranking("printer", printers.map(p => ({
+      name: p.name, pages: pagesOf(p), location: locations.get(p.departmentId),
+    })), "Pages printed per printer, highest to lowest");
   }
   function statusChart({ counts, total }) {
     const colors = {
@@ -182,14 +196,14 @@ ${rows.length ? `<button class=tableSize>${tableSizeLabel(wide)}</button>${usage
       seen += counts[k];
       return colors[k] + " " + (100 * start) / (total || 1) + "% " + (100 * seen) / (total || 1) + "%";
     });
-    return `<section><div class="row pad"><h2>Printer status</h2>${canAnalytics() ? '<button data-page="analytics">View agents ↗</button>' : ""}</div>
+    return `<section><div class="row pad"><h2>Printer status</h2>${canOpenPrinters() ? '<button data-page="master-printers">View agents ↗</button>' : ""}</div>
 <div class=ring style="background:${total ? "conic-gradient(" + slices.join(",") + ")" : "#e5ebf3"}"><div><b>${total}</b><small>Registered queues</small></div></div>
 <div class=legend>${states.map((k) => `<span><i style="background:${colors[k]}"></i>${printerStatuses[k][0]} <b>${counts[k]}</b></span>`).join("")}</div></section>`;
   }
   function insights({ attention }) {
     return `<section class=pad><h2>Actionable Insights</h2>${
       attention
-        ? `<button class=insight ${canAnalytics() ? 'data-page="analytics"' : "disabled"}><i aria-hidden=true>!</i><span>Queues needing attention · ${attention}<small>Agents without a recent healthy check-in or printers reporting errors</small></span><em>→</em></button>`
+        ? `<button class=insight ${canOpenPrinters() ? 'data-page="master-printers"' : "disabled"}><i aria-hidden=true>!</i><span>Queues needing attention · ${attention}<small>Agents without a recent healthy check-in or printers reporting errors</small></span><em>→</em></button>`
         : "<p>No monitored queues need attention.</p>"
     }</section>`;
   }
@@ -354,7 +368,8 @@ ${rows.length ? `<button class=tableSize>${tableSizeLabel(wide)}</button>${usage
     root.innerHTML = `<link rel="stylesheet" href="overview-dashboard.css">
 ${cards(health, pending)}
 ${breakdown && sites.length ? `<section id=sitePanel class="${wide ? "wide" : ""}">${sitePanel()}</section>` : ""}
-<div class=charts>${breakdown && departments.length ? ranking() : ""}${access.showPrinters ? statusChart(health) : ""}</div>
+<div class=charts>${breakdown && departments.length ? departmentRanking() : ""}${access.showPrinters ? statusChart(health) : ""}</div>
+${breakdown ? printerRanking() : ""}
 ${access.showPrinters ? insights(health) : ""}
 ${access.showVolume ? historyCard() : ""}`;
     if (access.showVolume) updateLists(true);

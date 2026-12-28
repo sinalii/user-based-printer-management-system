@@ -50,9 +50,9 @@ test("role saves preview the change and submit the original grants for conflict 
   assert.equal(save.disabled, true);
 });
 
-test("analytics retains inventory order and includes departments without jobs", () => {
+test("printer summary retains inventory order and counts assigned printers", () => {
   const data = {
-    printers: [{ id: "a", pages: "3", printedLast30: "18" }, { id: "b", pages: "10" }],
+    printers: [{ id: "a", pages: "3", departmentId: 1 }, { id: "b", pages: "10" }],
     departments: [{ name: "Sales" }, { name: "IT" }],
     analytics: {
       printerStates: [{ id: "b", healthy: true }],
@@ -65,10 +65,19 @@ test("analytics retains inventory order and includes departments without jobs", 
   assert.equal(summary.printedPages, 13);
   assert.equal(summary.printers[0].id, "a");
   assert.equal(summary.printers[1].healthy, true);
-  assert.equal(summary.printerUsage[0][2], "a");
-  assert.equal(summary.printerUsage[0][1], "18");
-  assert.deepEqual([...summary.departmentTotals[0]], ["IT", "13"]);
-  assert.deepEqual([...summary.departmentTotals[1]], ["Sales", "0"]);
+  assert.equal(summary.assigned, 1);
+});
+
+test("Printers combines management, inventory, agents and queue monitoring", () => {
+  const html = read("index.html");
+  const panel = html.split('id="master-printers" data-panel')[1].split("</main>")[0];
+  for (const id of ["printer-metrics", "printer-inventory", "printer-analytics", "agent-table", "observations"]) {
+    assert.ok(panel.includes(`id="${id}"`));
+  }
+  assert.doesNotMatch(html, /data-page="analytics"|id="analytics"/);
+  const app = portal({ dashboard: { role: "admin", permissions: ["agents.view"] } });
+  assert.ok(app.workspacePages({ admin: true }).pages["master-printers"]);
+  assert.equal(vm.runInContext("adminAliases.analytics", app), "master-printers");
 });
 
 test("manager badges and admin overview distinguish agent and queue states", () => {
@@ -110,10 +119,13 @@ test("admin site chart separates matching department names and handles zero conf
   app.renderAdminOverview(printers, 0);
   assert.match(root.innerHTML, /75%/);
   assert.match(root.innerHTML, /&lt;Office&gt;/);
-  assert.doesNotMatch(root.innerHTML, />Other</);
+  const [siteCharts, ranking] = root.innerHTML.split("<h2>Print usage by printer</h2>");
+  assert.doesNotMatch(siteCharts, />Other</);
+  assert.match(ranking.split("</ol>")[0], />Other<.*South \/ IT.*width:100%.*&lt;Office&gt;.*width:50%.*>Desk</s);
   assert.match(root.innerHTML, /South\.IT/);
   assert.match(root.innerHTML, /Empty<small>0 depts/);
   app.renderAdminOverview([], 0);
+  assert.match(root.innerHTML, /No registered printers/);
   assert.doesNotMatch(root.innerHTML, /NaN|Infinity/);
 });
 
@@ -438,7 +450,7 @@ test("admin insights show actionable counts, valid destinations and empty states
     "Blocked jobs today · 2", "Quota exceptions today · 1", "Pending approvals · 4", "Queues needing attention · 1",
   ]);
   const links = items.map(item => item.children[1].href);
-  assert.deepEqual(links, ["#activity", "#quota", "#requests", "#analytics"]);
+  assert.deepEqual(links, ["#activity", "#quota", "#requests", "#master-printers"]);
   for (const link of links) assert.ok(pages[link.slice(1)]);
   today.blocked = today.quotaExceptions = 0;
   app.renderAdminOverview([{ agents: 1, healthy: true }], 0);

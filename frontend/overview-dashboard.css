@@ -360,7 +360,7 @@ dialog .row {
     grid-template-columns: 1fr auto;
     gap: 5px;
   }
-  .ranking strong {
+  .ranking li > div:first-child {
     grid-column: 1/-1;
   }
   .track {
@@ -667,7 +667,7 @@ dialog .row {
   .charts .ranking li {
     grid-template-columns: 1fr auto;
   }
-  .ranking strong {
+  .ranking li > div:first-child {
     grid-column: 1/-1;
   }
 }
