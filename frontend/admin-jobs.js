@@ -4,12 +4,18 @@ function documentLabel(job) {
 }
 
 function confirmationDetail(summary) {
+  if (dashboard?.role === "manager") {
+    const blocked = Number(summary.blockedJobs ?? 0);
+    return number.format(blocked) + (blocked === 1 ? " job blocked" : " jobs blocked");
+  }
   const pending = Number(summary.unconfirmedJobs ?? 0);
   return pending ? number.format(pending) + (pending === 1 ? " job unconfirmed" : " jobs unconfirmed") : "Confirmed by Windows";
 }
 
 function printedPageLabel(job) {
-  return job.printedPages ?? (job.decision === "block" ? 0 : "Unconfirmed");
+  if (job.decision === "block") return 0;
+  if (dashboard?.role === "employee") return job.printedPages ?? 0;
+  return job.printedPages ?? (dashboard?.role === "manager" ? "—" : "Unconfirmed");
 }
 
 function jobDecisionBadge(job) {
@@ -25,12 +31,12 @@ function renderDailyEmployees(container, groups, emptyMessage) {
     toggle.type = "button";
     toggle.setAttribute("aria-expanded", "false");
     const printed = entries.reduce((sum, job) => sum + Number(job.printedPages ?? 0), 0);
-    const unconfirmed = entries.reduce((sum, job) => sum + (job.printedPages == null &&
-      ["allow", "observed"].includes(job.decision) ? Number(job.pages ?? 0) : 0), 0);
-    return [toggle, latest.owner, number.format(entries.length), number.format(printed),
-      number.format(unconfirmed), number.format(entries.filter(job => job.decision === "block").length), displayDate(latest.createdAt)];
+    const row = [toggle, latest.owner, number.format(entries.length), number.format(printed)];
+    row.push(number.format(entries.filter(job => job.decision === "block").length), displayDate(latest.createdAt));
+    return row;
   });
-  table(container, ["Employee", "Username", "Jobs", "Pages printed", "Requested pages (unconfirmed)", "Blocked jobs", "Latest job (SLT)"],
+  table(container, ["Employee", "Username", "Jobs", "Pages printed",
+    "Blocked jobs", "Latest job (SLT)"],
     rows, emptyMessage);
   rows.forEach(([toggle], index) => {
     const row = toggle.closest("tr");
@@ -73,7 +79,8 @@ function jobDetailsButton(job, { iconOnly = false } = {}) {
       ["Job ID", job.jobId], ["User ID", job.userId], ["Username", job.owner], ["Employee", job.employeeName],
       ["Department", job.departmentName], ["Printer", job.printer], ["Printer ID", job.queueId],
       ["Submitting PC", job.sourceComputerName], ["Document", documentLabel(job)], ["Requested pages", job.pages], ["Printed pages", printedPageLabel(job)],
-      ["Decision", decisionLabel[job.decision] ?? job.decision], ["Reason", job.reason?.replaceAll("_", " ")],
+      ["Decision", decisionLabel[job.decision] ?? job.decision], ["Reason", dashboard?.role === "manager" && job.decision === "observed" && job.printedPages == null
+        ? "Observed in Windows queue" : job.reason?.replaceAll("_", " ")],
       ["Recorded (SLT)", displayDate(job.createdAt)],
     ]);
     $("job-details").showModal();

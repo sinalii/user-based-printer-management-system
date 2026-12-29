@@ -3,13 +3,16 @@ const { includeEarlierPrints } = require("./quota-accounting");
 const { roleIds } = require("./roles");
 const { printerHealth, recent } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
-const { unconfirmedJobs, adminQuotaUsage, employeeKey, printHistory, quotaUsage } = require("./print-history");
+const { unconfirmedJobs, adminQuotaUsage, employeeKey, printHistory, quotaUsage, withMonthlyAllowance } = require("./print-history");
 const { notificationFeed, markRead } = require("./notification-history");
 const { sessionToken } = require("./dashboard-auth");
 const { pendingAccess, accountAccess, has, printScope, departmentScope, scopedJobs } = require("./access-control");
 const { sendReport } = require("./reports");
 
 const personalUsageRole = (user) => ["admin", "manager"].includes(user.role);
+const jobBreakdownFor = role => role === "manager"
+  ? `count(j."jobId") FILTER (WHERE j.decision = 'block') AS "blockedJobs"`
+  : `${unconfirmedJobs} AS "unconfirmedJobs"`;
 const personalDepartmentId = (user) => user.role === "manager" ? user.departmentId : user.homeDepartmentId;
 const canViewPersonalJobs = (user) => has(user, "printjobs.view_own") ||
   (personalUsageRole(user) && (has(user, "printjobs.view_all") || has(user, "printjobs.view_department")));
@@ -45,6 +48,11 @@ function registerDashboard(app, pool) {
     );
     if (!user?.role || user.isSignupPending) return res.sendStatus(401);
     if (user.mustChangePassword) return res.status(403).json({ code: "PASSWORD_CHANGE_REQUIRED", error: "Change your temporary password to continue." });
+    // Employees must never receive shared history through the admin or report routes.
+    if (user.role === "employee") {
+      user.permissions = user.permissions.filter(code => !["agents.view", "printjobs.view_all", "printjobs.view_department",
+        "reports.view_all", "reports.view_department"].includes(code));
+    }
     res.locals.dashboardUser = user;
     next();
   });
@@ -184,8 +192,8 @@ function registerDashboard(app, pool) {
         `SELECT d.id AS "departmentId", d.name AS department, q.id AS "quotaId", q."periodType", q.period, q."recurringAllowance",
                 to_char(q."startDate", 'YYYY-MM-DD') AS "startDate",
                 to_char(q."endDate", 'YYYY-MM-DD') AS "endDate", q.allocated, q.used,
-                q.reserved${showObservations ? ', q."observedPages"' : ''}
-         FROM ${showObservations ? adminQuotaUsage : quotaUsage} q JOIN "SiteDepartment" d ON d.id = q."departmentId"
+                q."normalPages", q.reserved${showObservations ? ', q."observedPages"' : ''}
+         FROM ${withMonthlyAllowance(showObservations ? adminQuotaUsage : quotaUsage)} q JOIN "SiteDepartment" d ON d.id = q."departmentId"
          WHERE ($1::int[] IS NULL OR q."departmentId" = ANY($1))
            AND CASE WHEN q."endDate" < (now() AT TIME ZONE 'Asia/Colombo')::date
                     THEN $3::boolean ELSE $2::boolean END
@@ -203,18 +211,58 @@ function registerDashboard(app, pool) {
     res.json((await readQuotas(user)).rows);
   });
 
+  function personalQuotas(user) {
+    const departmentId = personalDepartmentId(user);
+    const canViewHistory = canViewPersonalJobs(user);
+    return departmentId != null && has(user, "quotas.view") ? pool.query(
+        `SELECT q.id AS "quotaId", q."periodType", q.period, q.allocated, q.used, q.reserved, to_char(q."startDate", 'YYYY-MM-DD') AS "startDate",
+                 to_char(q."endDate", 'YYYY-MM-DD') AS "endDate",
+                 q."normalPages", CASE WHEN $3::boolean THEN personal.pages END AS "personalPages"
+         FROM ${withMonthlyAllowance(quotaUsage)} q
+         CROSS JOIN LATERAL (
+           SELECT COALESCE(sum(c."printedPages"), 0) AS pages FROM ${printHistory} j
+           JOIN "PrintJob" c ON c."queueId"=j."queueId" AND c."jobId"=j."jobId"
+           WHERE $3::boolean AND j."userId"=$2 AND q.id=ANY(c."quotaIds") AND c."printedPages" IS NOT NULL
+         ) personal
+         WHERE q."departmentId" = $1 AND (now() AT TIME ZONE 'Asia/Colombo')::date BETWEEN q."startDate" AND q."endDate"
+         ORDER BY q."endDate", q.period`, [departmentId, user.id, canViewHistory],
+      ) : { rows: [] };
+  }
+
+  async function employeeOverview(user, currentMonth) {
+    const [department, quotas, totals] = await Promise.all([
+      user.homeDepartmentId == null ? { rows: [] } :
+        pool.query('SELECT name FROM "SiteDepartment" WHERE id = $1', [user.homeDepartmentId]),
+      personalQuotas(user),
+      canViewPersonalJobs(user) ? pool.query(
+        `SELECT count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages",
+                count(*) FILTER (WHERE j."printedPages" > 0 AND j.decision IN ('allow','observed'))::int AS printed,
+                count(*) FILTER (WHERE j.decision = 'block')::int AS blocked,
+                count(*) FILTER (WHERE j.decision = 'hold')::int AS held
+         FROM ${printHistory} j WHERE j."userId" = $1 AND ${currentMonth}`, [user.id],
+      ) : { rows: [] },
+    ]);
+    return {
+      role: user.role, roles: [user.role], username: user.username, displayName: user.displayName,
+      permissions: user.permissions.filter(code => ["printjobs.view_own", "quotas.view"].includes(code)),
+      department: department.rows[0]?.name ?? null, quotas: quotas.rows, personalTotals: totals.rows[0] ?? null,
+    };
+  }
+
   app.get("/api/dashboard", async (_req, res) => {
     await renewQuotas(pool);
     const user = res.locals.dashboardUser;
     const { username, role, permissions } = user;
-    const scope = departmentScope(user);
-    const jobParams = printScope(user);
-    const managedDepartmentId = role === "employee" ? user.homeDepartmentId : user.departmentId;
-    const reporting = ["reports.view_all", "reports.view_department", "reports.view_own"].some((permission) => has(user, permission));
-    const reportParams = printScope(user, "reports");
     const currentMonth = `to_char(j."createdAt" AT TIME ZONE 'Asia/Colombo', 'YYYY-MM') =
       to_char(now() AT TIME ZONE 'Asia/Colombo', 'YYYY-MM')`;
-    const [jobs, quotas, departments, agents, printers, requests, totals, requestableQuotas, contributions, personalTotals] = await Promise.all([
+    if (role === "employee") return res.json(await employeeOverview(user, currentMonth));
+    const scope = departmentScope(user);
+    const jobParams = printScope(user);
+    const managedDepartmentId = user.departmentId;
+    const reporting = ["reports.view_all", "reports.view_department", "reports.view_own"].some((permission) => has(user, permission));
+    const reportParams = printScope(user, "reports");
+    const jobBreakdown = jobBreakdownFor(role);
+    const [jobs, quotas, departments, agents, printers, requests, totals, requestableQuotas, contributions] = await Promise.all([
       role === "manager" ? pool.query(
         `SELECT j.*, ${employeeKey} AS "employeeKey", q.name AS printer
          FROM ${printHistory} j JOIN "PrinterQueue" q ON q.id = j."queueId"
@@ -245,18 +293,17 @@ function registerDashboard(app, pool) {
       ) : { rows: [] },
       has(user, "printers.view") ? pool.query(
         `SELECT q.id, q.name, count(j."jobId")::int AS jobs,
-                COALESCE(sum(j."printedPages"), 0) AS pages, ${unconfirmedJobs} AS "unconfirmedJobs",
-                max(j."createdAt") AS "lastActivity",
+                COALESCE(sum(j."printedPages"), 0) AS pages, ${jobBreakdown},
+                max(j."createdAt") FILTER (WHERE NOT $2::boolean OR j.decision <> 'block') AS "lastActivity",
                 EXISTS (SELECT 1 FROM "WindowsAgent" a WHERE a."queueId" = q.id) AS monitored,
                 ${printerHealth}
          FROM "PrinterQueue" q LEFT JOIN ${printHistory} j ON j."queueId" = q.id
-           AND (NOT $4::boolean OR j.decision IN ('allow', 'observed'))
+           AND (NOT $2::boolean OR j.decision IN ('allow', 'observed', 'block'))
            AND ($1::int[] IS NULL OR j."departmentId" = ANY($1))
-           AND (NOT $2::boolean OR j."userId" = $3::int)
          WHERE q."deletedAt" IS NULL AND ($1::int[] IS NULL OR q."departmentId" = ANY($1)
-           OR (NOT $2::boolean AND NOT $4::boolean AND j."jobId" IS NOT NULL))
+           OR (NOT $2::boolean AND j."jobId" IS NOT NULL))
          GROUP BY q.id ORDER BY q.name, q.id`,
-        [scope, role === "employee", has(user, "printjobs.view_own") ? user.id : null, role === "manager"],
+        [scope, role === "manager"],
       ) : { rows: [] },
       (has(user, "quotas.request") || has(user, "quotas.approve")) ? pool.query(
         `SELECT r.id, d.name AS department, u."printUsername" AS username, q.period, q."periodType", r.pages, r.reason, r.status, r."createdAt"
@@ -267,7 +314,7 @@ function registerDashboard(app, pool) {
         [has(user, "quotas.approve") ? null : managedDepartmentId == null ? [] : [managedDepartmentId]],
       ) : { rows: [] },
       reporting ? pool.query(
-          `SELECT count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
+          `SELECT count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${jobBreakdown}
            FROM ${printHistory} j WHERE ${scopedJobs} AND ${currentMonth}`, reportParams,
       ) : { rows: [] },
       has(user, "quotas.request") && managedDepartmentId != null ? pool.query(
@@ -279,19 +326,14 @@ function registerDashboard(app, pool) {
       role !== "admin" && reporting ? pool.query(
         `SELECT j."departmentId", j."departmentName" AS department, ${employeeKey} AS "employeeKey",
                 max(COALESCE(j."employeeName", j.owner)) AS employee, max(j.owner) AS owner,
-                count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
+                count(*)::int AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${jobBreakdown}
          FROM ${printHistory} j WHERE ${scopedJobs} AND ${currentMonth}
          GROUP BY 1, 2, 3 ORDER BY 2, 7 DESC, 4 LIMIT 500`, reportParams,
-      ) : { rows: [] },
-      role === "employee" && has(user, "printjobs.view_own") ? pool.query(
-        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
-         FROM ${printHistory} j WHERE "userId" = $1`, [user.id],
       ) : { rows: [] },
     ]);
     res.json({
       role, roles: [role], permissions, username, displayName: user.displayName,
-      totals: totals.rows[0] ?? null, contributions: contributions.rows, personalTotals: personalTotals.rows[0] ?? null,
-      canApplyForManager: has(user, "departments.view") && role === "employee",
+      totals: totals.rows[0] ?? null, contributions: contributions.rows,
       managerRequestPending: user.requestedDepartmentId !== null,
       managedDepartmentId, managedDepartmentIds: managedDepartmentId === null ? [] : [managedDepartmentId],
       jobs: jobs.rows, quotas: quotas.rows, departments: departments.rows,
@@ -304,6 +346,7 @@ function registerDashboard(app, pool) {
     const user = res.locals.dashboardUser;
     if (!["reports.view_all", "reports.view_department", "reports.view_own"].some(permission => has(user, permission)))
       return res.sendStatus(403);
+    if (user.role === "employee") return res.sendStatus(403);
     const { employeeKey: employee = "", departmentId = "", department = "", offset = "0" } = req.query;
     if (typeof employee !== "string" || !employee || employee.length > 255 || employee.includes("\0") ||
         typeof departmentId !== "string" || (departmentId !== "" &&
@@ -361,23 +404,11 @@ function registerDashboard(app, pool) {
       departmentId == null ? { rows: [] } :
         pool.query('SELECT name FROM "SiteDepartment" WHERE id = $1', [departmentId]),
       canViewHistory ? pool.query(
-        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${unconfirmedJobs} AS "unconfirmedJobs"
+        `SELECT count(*) AS jobs, COALESCE(sum(j."printedPages"), 0) AS "printedPages", ${jobBreakdownFor(user.role)}
          FROM ${printHistory} j WHERE "userId" = $1 AND ($2::int[] IS NULL OR "departmentId" = ANY($2))`,
         [user.id, personalJobScope(user)],
       ) : { rows: [] },
-      departmentId != null && has(user, "quotas.view") ? pool.query(
-        `SELECT q.id AS "quotaId", q."periodType", q.period, q.allocated, q.used, q.reserved, to_char(q."startDate", 'YYYY-MM-DD') AS "startDate",
-                 to_char(q."endDate", 'YYYY-MM-DD') AS "endDate",
-                 CASE WHEN $3::boolean THEN personal.pages END AS "personalPages"
-         FROM ${quotaUsage} q
-         CROSS JOIN LATERAL (
-           SELECT COALESCE(sum(c."printedPages"), 0) AS pages FROM ${printHistory} j
-           JOIN "PrintJob" c ON c."queueId"=j."queueId" AND c."jobId"=j."jobId"
-           WHERE $3::boolean AND j."userId"=$2 AND q.id=ANY(c."quotaIds") AND c."printedPages" IS NOT NULL
-         ) personal
-         WHERE q."departmentId" = $1 AND (now() AT TIME ZONE 'Asia/Colombo')::date BETWEEN q."startDate" AND q."endDate"
-         ORDER BY q."endDate", q.period`, [departmentId, user.id, canViewHistory],
-      ) : { rows: [] },
+      personalQuotas(user),
     ]);
     res.json({ department: department.rows[0]?.name ?? null,
       totals: totals.rows[0] ?? null, quotas: quotas.rows, canViewQuota: has(user, "quotas.view") });

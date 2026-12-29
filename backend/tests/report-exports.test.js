@@ -57,6 +57,13 @@ test("budget quota reconciles regular pages, approvals, adjustments and missing 
       (3,1,'pending',20,null), (4,1,'rejected',99,now()), (5,2,'approved',10,now());
   `);
   const result = await db.query(budgetQuotaSql);
+  const { quotaUsage, withMonthlyAllowance } = require("../src/print-history");
+  const limits = async () => (await db.query(
+    `SELECT "normalPages" FROM ${withMonthlyAllowance(quotaUsage)} plans ORDER BY id`
+  )).rows.map(q => q.normalPages);
+  assert.deepEqual(await limits(), [500, null, 60]);
+  await db.exec('UPDATE "DepartmentQuotaUsage" SET "recurringAllowance" = NULL WHERE id = 1');
+  assert.deepEqual(await limits(), [500, null, 60]);
   const monthly = result.rows.find(r => r.period === "plan");
   assert.deepEqual([monthly.normal_pages, monthly.approved_extra_pages, monthly.total_pages,
     monthly.remaining_pages, monthly.pending_pages], [500, 100, 600, 460, 20]);

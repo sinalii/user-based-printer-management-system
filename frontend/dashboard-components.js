@@ -7,8 +7,9 @@ function agentConfigurationStatus({ configVersion, appliedConfigVersion }) {
 }
 
 function metrics(id, records) {
-  $(id).replaceChildren(...records.map(([label, value, detail, icon = "chart", onClick], index) => {
+  $(id).replaceChildren(...records.map(([label, value, detail, icon = "chart", onClick, warning], index) => {
     const card = element(onClick ? "button" : "div", "", "metric");
+    if (warning) card.classList.add("above-monthly");
     if (onClick) {
       card.type = "button";
       card.setAttribute("aria-haspopup", "dialog");

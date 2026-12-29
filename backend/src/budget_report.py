@@ -5,6 +5,7 @@ from collections import defaultdict
 COUNTS = ["normal_pages", "approved_extra_pages", "adjustment_pages", "total_pages",
           "printed_pages", "reserved_pages", "remaining_pages", "pending_pages"]
 NOTES = [
+    "Red printed totals indicate usage above the normal monthly allowance, even when extra pages remain.",
     "Normal pages use the recurring allowance. For one-time plans, we subtract approved extras from the total, with a minimum of zero.",
     "Normal + approved extras + adjustments = total. Adjustments show any difference from the saved limit.",
     "Remaining = total less printed and reserved pages. Pending requests do not increase the budget.",
@@ -25,6 +26,14 @@ def breakdown(fields, rows):
     totals = [[cycle.capitalize(), len(group)] + [sum(p[key] for p in group) for key in COUNTS]
               for cycle, group in groups.items()]
     return plans, totals, approvals
+
+
+def above_monthly(plan):
+    return plan["cycle"] == "monthly" and plan["printed_pages"] > plan["normal_pages"]
+
+
+def above_monthly_total(row):
+    return row[0] == "Monthly" and row[2 + COUNTS.index("printed_pages")] > row[2 + COUNTS.index("normal_pages")]
 
 
 def budget_sheets(book, fields, rows, add):
@@ -51,6 +60,12 @@ def budget_sheets(book, fields, rows, add):
                 if heading in ("Approved extra pages", "Extra pages", "Total pages", "Remaining pages"):
                     cell.fill = PatternFill("solid", fgColor="DCF5EE" if "extra" in heading.lower() else "E1EDFF")
                     cell.font = Font(bold=True, color="103E62")
+    for row, plan in enumerate(plans, 2):
+        if above_monthly(plan):
+            register.cell(row, columns.index("printed_pages") + 1).font = Font(bold=True, color="B42338")
+    for row, values in enumerate(totals, 2):
+        if above_monthly_total(values):
+            summary.cell(row, 3 + COUNTS.index("printed_pages")).font = Font(bold=True, color="B42338")
     for sheet, count, message in [(summary, totals, "No active plans"), (extras, approvals, "No approved extras")]:
         if not count:
             sheet.cell(2, 1, message)
@@ -92,10 +107,10 @@ def budget_pdf(doc, stamp, fields, rows):
         page.insert_text((750, 575), f"Page {doc.page_count}", fontsize=9)
         return page, 78
 
-    def cell(value, heading):
+    def cell(value, heading, over=False):
         style = {"Extra": "extra", "Total": "total", "Remaining": "total"}.get(heading, "")
         if isinstance(value, (int, float)):
-            if value < 0:
+            if value < 0 or (heading == "Printed" and over):
                 style = "negative"
             text = str(value) if heading == "Request" else f"{value:,.0f}"
         else:
@@ -104,7 +119,7 @@ def budget_pdf(doc, stamp, fields, rows):
 
     page, y = new_page()
 
-    def section(name, headers, data):
+    def section(name, headers, data, warnings=None):
         nonlocal page, y
         start = 0
         while start < len(data):
@@ -115,7 +130,8 @@ def budget_pdf(doc, stamp, fields, rows):
                 header = "".join(f"<th>{h}</th>" for h in headers)
                 body = ""
                 for i, values in enumerate(data[start:start+count]):
-                    cells = "".join(cell(v, h) for v, h in zip(values, headers))
+                    over = warnings is not None and warnings[start+i]
+                    cells = "".join(cell(v, h, over) for v, h in zip(values, headers))
                     body += ('<tr class="stripe">' if i % 2 == 0 else '<tr>') + cells + "</tr>"
                 title = name + (" (continued)" if start else "")
                 markup = f"<h2>{title}</h2><table><tr>{header}</tr>{body}</table>"
@@ -132,7 +148,7 @@ def budget_pdf(doc, stamp, fields, rows):
                     raise ValueError("Budget row is too large")
 
     amounts = ["Normal", "Extra", "Adj.", "Total", "Printed", "Reserved", "Remaining", "Pending"]
-    section("Active budgets by cycle", ["Cycle", "Plans", *amounts], totals)
+    section("Active budgets by cycle", ["Cycle", "Plans", *amounts], totals, [above_monthly_total(row) for row in totals])
     for status in ("Active", "No active plan", "Upcoming", "Ended"):
         group = [p for p in plans if p["status"] == status]
         if status == "No active plan":
@@ -140,7 +156,7 @@ def budget_pdf(doc, stamp, fields, rows):
             continue
         section(status + " department plans", ["Department", "Cycle", "Start / end", *amounts, "Renewal"],
                 [[p["department"], p["cycle"], p["start_date"] + " / " + p["end_date"],
-                  *[p[k] for k in COUNTS], p["renewal_pages"]] for p in group])
+                  *[p[k] for k in COUNTS], p["renewal_pages"]] for p in group], [above_monthly(p) for p in group])
     section("Approved extra pages", ["Department", "Cycle", "Period", "Request", "Approved (SLT)", "Extra"], approvals)
     if y > 450:
         page, y = new_page()

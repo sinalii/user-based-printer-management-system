@@ -1,4 +1,4 @@
-const { quotaUsage } = require("./print-history");
+const { quotaUsage, normalAllowance } = require("./print-history");
 
 // Approvals already increase allocated. Aggregate before joining so each plan contributes once.
 const budgetQuotaSql = `
@@ -26,9 +26,9 @@ const budgetQuotaSql = `
   SELECT d.name AS department, COALESCE(p.status,'No active plan') AS status,
     p."periodType"::text AS cycle, p.period,
     to_char(p."startDate",'YYYY-MM-DD') AS start_date, to_char(p."endDate",'YYYY-MM-DD') AS end_date,
-    CASE WHEN p.id IS NOT NULL THEN COALESCE(p."recurringAllowance", greatest(0,p.allocated-p.extra)) END AS normal_pages,
+    CASE WHEN p.id IS NOT NULL THEN ${normalAllowance("p", "p.extra")} END AS normal_pages,
     p.extra AS approved_extra_pages,
-    p.allocated - p.extra - COALESCE(p."recurringAllowance", greatest(0,p.allocated-p.extra)) AS adjustment_pages,
+    p.allocated - p.extra - ${normalAllowance("p", "p.extra")} AS adjustment_pages,
     p.allocated AS total_pages, p.used AS printed_pages, p.reserved AS reserved_pages,
     p.allocated-p.used-p.reserved AS remaining_pages, p.pending AS pending_pages,
     p."recurringAllowance" AS renewal_pages, p.approvals

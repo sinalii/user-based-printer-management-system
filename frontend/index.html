@@ -151,6 +151,7 @@
             <div><h2 id="employee-greeting"></h2><p>Your print activity and shared department quota</p></div>
           </section>
           <div id="metrics" class="metrics"></div>
+          <div id="employee-charts" class="overview-grid" hidden></div>
           <div id="overview-dashboard" hidden></div>
           <div class="admin-overview admin-only" id="organisation-analytics" hidden>
             <div class="dashboard-row dashboard-three">
@@ -197,6 +198,7 @@
             </section>
             <section class="card" id="printers-panel" hidden>
               <div class="section-heading"><h2 id="printer-panel-title" data-icon="printer">Department printers</h2><span id="manager-printer-count" class="secondary" hidden></span></div>
+              <div id="manager-printer-health"></div>
               <div class="table" id="printers"></div>
             </section>
           </div>
@@ -208,7 +210,7 @@
             </div>
             <div id="employee-history-controls" class="inline-form" hidden>
               <label>Search history<input id="employee-history-search" type="search" maxlength="200" placeholder="Job, document, or printer"></label>
-              <label>Status<select id="employee-history-decision"><option value="">All statuses</option><option value="allow">Allowed</option><option value="block">Blocked</option><option value="hold">Held</option></select></label>
+              <label>Status<select id="employee-history-decision"><option value="">All statuses</option><option value="allow">Allowed</option><option value="block">Blocked</option><option value="hold">Held</option><option value="observed">Observed</option></select></label>
             </div>
             <div id="employee-jobs" class="table" aria-labelledby="employee-activity-title"></div>
             <div id="employee-history-pager" class="pager" hidden>

@@ -39,12 +39,11 @@ function createPortalAccounts() {
       field.disabled = field.closest("label").hidden = picking || (key !== "accountEnabled" && dashboard.role !== "admin");
     }
     if (!editingPortalUser) text("portal-user-heading", picking ? "Grant administrator access" : "Add portal account");
-    $("portal-password-note").hidden = Boolean(editingPortalUser) || !manager;
-    text("portal-password-note", "Saving generates a temporary password. Share it securely with the user for their first sign-in.");
-    if (administrator && editingPortalUser?.role !== "admin") {
-      $("portal-password-note").hidden = false;
-      text("portal-password-note", "Administrator access replaces the current role and applies across all departments. The user signs in again with their existing email and password.");
-    }
+    const issuesPassword = dashboard.role === "admin" &&
+      (editingPortalUser ? editingPortalUser.roleId !== selectedId : manager || administrator);
+    $("portal-password-note").hidden = !issuesPassword;
+    text("portal-password-note", (administrator ? "Administrator access applies across all departments. " : "") +
+      "Saving generates an 8-character temporary password. The account must be active to sign in.");
     form.elements.departmentId.disabled = administrator;
     form.elements.departmentId.closest("label").hidden = administrator;
     form.elements.departmentId.required = manager;
@@ -85,11 +84,13 @@ function createPortalAccounts() {
   const savePassword = $("save-temporary-password");
   const closePassword = $("close-temporary-password");
 
-  function showTemporaryPassword({ id, email, temporaryPassword }) {
+  function showTemporaryPassword({ id, email, temporaryPassword, accountEnabled = true }) {
     issuedUserId = id;
+    issued.readOnly = !accountEnabled;
     savePassword.hidden = true;
     closePassword.textContent = "Done";
-    text("temporary-password-status", "This password is active. You can edit it here.");
+    text("temporary-password-status", accountEnabled ? "This password is active. You can edit it here." :
+      "This account is disabled. Activate it in Users & Access before the user can sign in.");
     text("temporary-password-instructions", "Share this password securely with " + email + ". They must change it at first sign-in.");
     $("issued-temporary-password").value = temporaryPassword;
     $("temporary-password-dialog").showModal();
@@ -125,7 +126,7 @@ function createPortalAccounts() {
     }
     if (dashboard.role === "admin" && canEdit && !protectedAccount && account.accountEnabled && account.rosterActive &&
         !account.isSignupPending && account.username !== dashboard.username &&
-        account.role === "manager" && account.needsTemporaryPassword) {
+        (account.role === "employee" || (["manager", "admin"].includes(account.role) && account.needsTemporaryPassword))) {
       const issue = element("button", "Issue temporary password");
       issue.type = "button";
       issue.addEventListener("click", () => run(async () => {
@@ -203,7 +204,7 @@ function createPortalAccounts() {
   });
   closePassword.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => {
-    if (issued.readOnly) event.preventDefault();
+    if (closePassword.disabled) event.preventDefault();
   });
   dialog.addEventListener("close", () => {
     issued.value = "";
@@ -249,7 +250,7 @@ function createPortalAccounts() {
       const question = grant
         ? "Grant administrator access to " + user + "?\n\nThis replaces their current role and gives them control over users, budgets, policies and settings across all departments."
         : "Revoke administrator access for " + user + " and change their role to " + selected.name + "?";
-      if (!confirm(question + "\n\nThe user will be signed out of all sessions.")) return;
+      if (!confirm(question + "\n\nThe user will be signed out of all sessions and receive a new temporary password from you.")) return;
       body.adminChange = grant ? "grant" : "revoke";
     }
     const path = target ? "/users/" + target.id : "/users";
@@ -257,8 +258,9 @@ function createPortalAccounts() {
     if (credentials?.temporaryPassword) showTemporaryPassword(credentials);
     editingPortalUser = null;
     await load();
-    text("status", body.adminChange === "grant" ? "Administrator access granted. The user can sign in with their existing login." :
-      body.adminChange === "revoke" ? "Administrator access revoked." : credentials?.employeeSignup ? "Employee account added. Ask them to sign up with their work email for approval." : "User access saved.");
+    text("status", !body.accountEnabled ? "Account saved as disabled. Activate it before sign-in." :
+      credentials?.temporaryPassword ? "Access saved. Share the temporary password securely with the user." :
+      credentials?.employeeSignup ? "Employee account added. Ask them to sign up with their work email for approval." : "User access saved.");
   });
 
   function reset() {

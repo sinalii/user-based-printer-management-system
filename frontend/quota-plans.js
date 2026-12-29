@@ -32,7 +32,8 @@ function quotaPlanActive({ startDate, endDate }, today) {
 function quotaStatus(quota, today) {
   if (quota.startDate > today) return ["Upcoming", "hold"];
   if (quota.endDate < today) return ["Past", "hold"];
-  return quota.used > quota.allocated ? ["Exceeded", "block"] : ["Active", "allow"];
+  if (quota.used > quota.allocated) return ["Exceeded", "block"];
+  return overMonthlyQuota(quota) ? ["Above normal quota", "block"] : ["Active", "allow"];
 }
 
 function createQuotaEditor() {
@@ -86,12 +87,13 @@ function createQuotaEditor() {
     const today = dayFormat.format(new Date());
     const quotas = dashboard.quotas.filter((q) => !kind || kind === q.periodType);
     const active = quotas.filter((quota) => quotaPlanActive(quota, today));
+    const exceedsMonthly = active.some(overMonthlyQuota);
     const summaryLabel = kind ? "Current " + kind + " plans" : "All current plans";
     metrics("quota-metrics", [
       ["Active Plans", number.format(active.length), summaryLabel],
-      ["Exceeded", number.format(active.filter((q) => q.used > q.allocated).length), "Active plans over allowance"],
+      ["Exceeded", number.format(active.filter((q) => q.used > q.allocated || overMonthlyQuota(q)).length), "Plans above normal allowance", "chart", null, exceedsMonthly],
       ["Allocated", number.format(active.reduce((sum, q) => sum + q.allocated, 0)), "Pages across active plans"],
-      ["Used", number.format(active.reduce((sum, q) => sum + q.used, 0)), "Pages recorded across active plans"],
+      ["Used", number.format(active.reduce((sum, q) => sum + q.used, 0)), "Pages recorded across active plans", "chart", null, exceedsMonthly],
     ]);
     table("quota-plans", ["Department", "Plan", "Period", "Start Date", "End Date", "Quota Usage", "Status", "Action"],
       quotas.map((q) => {

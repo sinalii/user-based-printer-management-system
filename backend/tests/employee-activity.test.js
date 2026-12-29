@@ -22,7 +22,7 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
     CREATE TABLE "Department"(id int,name text);
     CREATE VIEW "SiteDepartment" AS SELECT *, 'North'::text AS site, name AS "localName" FROM "Department";
     CREATE VIEW "DepartmentLookup" AS SELECT * FROM "Department";
-    CREATE TABLE "PrinterQueue"(id text,name text,"departmentId" int);
+    CREATE TABLE "PrinterQueue"(id text PRIMARY KEY,name text,"departmentId" int);
     INSERT INTO "PrinterQueue" VALUES ('q','Office',1);
     CREATE TABLE "PrintJob"("queueId" text,"jobId" text,owner text,pages int,"printedPages" int,
       "userId" int,"sourceComputerName" text,"documentName" text,"departmentId" int,
@@ -137,6 +137,58 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
   assert.equal(insights.today.blocked, 3);
   assert.equal(insights.today.quotaExceptions, 2);
   assert.equal(insights.approvals.find(row => row.status === "pending").count, 1);
+
+  // Only explicit blocks in the manager's department count, even with pending jobs.
+  await db.exec(`
+    ALTER TABLE "PrinterQueue" ADD COLUMN "deletedAt" timestamptz;
+    CREATE TABLE "WindowsAgent" ("queueId" text, "tokenHash" text, "lastSeen" timestamptz, "queueHealthy" boolean);
+    INSERT INTO "PrintJob" ("queueId","jobId",owner,"departmentId",decision,"createdAt","submittedAt") VALUES
+      ('q','denied','alex',1,'block',now(),now()),
+      ('q','review','alex',1,'hold',now(),now()),
+      ('q','waiting','alex',1,'allow',now(),now()),
+      ('q','elsewhere','alex',2,'block',now(),now());
+  `);
+  registerDashboard(app, {
+    query: (sql, params) => sql.startsWith("WITH calendar AS") ? { rows: [] } : db.query(sql, params),
+  });
+  await dashboardHandlers["/api/dashboard"]({}, {
+    locals: { dashboardUser: { ...manager, permissions: ["reports.view_department", "printers.view"] } },
+    json: data => { result = data; },
+  });
+  assert.equal(Number(result.totals.blockedJobs), 1);
+  assert.equal(Number(result.printers[0].blockedJobs), 1);
+  assert.equal(result.contributions.reduce((sum, row) => sum + Number(row.blockedJobs), 0), 1);
+
+  await db.exec(`
+    INSERT INTO "Department" VALUES (1,'IT');
+    ALTER TABLE "PrintJob" ADD COLUMN "quotaIds" int[];
+    ALTER TABLE "QuotaRequest" ADD COLUMN "quotaId" int, ADD COLUMN pages int;
+    CREATE TABLE "DepartmentQuotaUsage" (id int, "departmentId" int, "periodType" text, period text,
+      "startDate" date, "endDate" date, allocated int, "recurringAllowance" int,
+      "allocationChangedAt" timestamptz, used bigint, reserved bigint);
+    INSERT INTO "DepartmentQuotaUsage" VALUES
+      (7,1,'monthly','current',current_date-2,current_date+2,600,600,now(),75,5),
+      (8,2,'monthly','current',current_date-2,current_date+2,800,800,now(),25,0);
+    INSERT INTO "PrintJob" ("queueId","jobId",owner,"userId","departmentId",decision,"createdAt","printedPages","quotaIds","documentName") VALUES
+      ('q','mine','tom',77,1,'allow',now(),15,'{7}','My file'),
+      ('q','coworker','jen',78,1,'allow',now(),60,'{7}','Private file'),
+      ('q','mine-blocked','tom',77,1,'block',now(),NULL,'{}','Rejected');
+  `);
+  const employeeUser = { id: 77, role: "employee", homeDepartmentId: 1, permissions: [
+    "printjobs.view_own", "quotas.view", "reports.view_department", "printjobs.view_all",
+  ] };
+  const response = { locals: { dashboardUser: employeeUser }, json: data => { result = data; } };
+  await dashboardHandlers["/api/dashboard"]({}, response);
+  assert.equal(result.personalTotals.jobs, 2);
+  assert.equal(result.personalTotals.printed, 1);
+  assert.equal(result.personalTotals.blocked, 1);
+  assert.equal(Number(result.personalTotals.printedPages), 15);
+  assert.deepEqual(result.quotas.map(q => [Number(q.personalPages), q.used]), [[15, 75]]);
+  assert.equal(result.contributions, undefined);
+  assert.equal(result.jobs, undefined);
+  assert.equal(await readContributionJobs(contribution, employeeUser), 403);
+  await dashboardHandlers["/api/dashboard/jobs/mine"]({ query: {} }, response);
+  assert.deepEqual(result.jobs.map(j => j.jobId).sort(), ["mine", "mine-blocked"]);
 });
 
 test("active queue follows live, stale, completed and departed jobs", async t => {

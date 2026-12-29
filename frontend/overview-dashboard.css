@@ -322,6 +322,9 @@ dialog .row {
   height: 100%;
   border-radius: 4px;
 }
+.ranking .above-monthly .track span { background: #b42338; }
+.ranking .above-monthly :is(b, small), .matrix td.above-monthly,
+.matrix td.above-monthly b { color: #b42338; font-weight: 700; }
 @media (max-width: 650px) {
   .ranking li {
     grid-template-columns: 1fr auto;
@@ -340,7 +343,7 @@ dialog .row {
   gap: 1rem;
 }
 .charts .ranking li {
-  grid-template-columns: 190px 1fr 52px;
+  grid-template-columns: 190px 1fr auto;
   gap: 9px;
 }
 .charts .ranking {

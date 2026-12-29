@@ -125,6 +125,18 @@ test("admin site chart separates matching department names and handles zero conf
   assert.match(ranking.split("</ol>")[0], />Other<.*South \/ IT.*width:100%.*&lt;Office&gt;.*width:50%.*>Desk</s);
   assert.match(root.innerHTML, /South\.IT/);
   assert.match(root.innerHTML, /Empty<small>0 depts/);
+  assert.doesNotMatch(siteCharts, /shared reference/);
+  dashboard.permissions.push("quotas.view");
+  dashboard.quotas = [{ departmentId: 0, periodType: "monthly", allocated: 8, used: 4,
+    startDate: "2000-01-01", endDate: "2099-12-31" }];
+  app.renderAdminOverview(printers, 0);
+  const card = root.innerHTML.split("Print usage by department")[1].split("</ol>")[0];
+  assert.match(card, /South\.IT.*shared reference.*width:0\.6%.*6 \/ 1,000/s);
+  assert.match(card, /North\.IT.*width:50%.*4 \/ 8/s);
+  dashboard.quotas[0].normalPages = 3;
+  app.renderAdminOverview(printers, 0);
+  assert.match(root.innerHTML, /stroke="#b42338"/);
+  assert.match(root.innerHTML, /<li class="above-monthly"><div><strong>North\.IT.*1 page above the normal monthly quota of 3.*4 \/ 8/s);
   app.renderAdminOverview([], 0);
   assert.match(root.innerHTML, /No registered printers/);
   assert.doesNotMatch(root.innerHTML, /NaN|Infinity/);
@@ -138,12 +150,21 @@ test("document labels preserve specific titles without guessing a filename", () 
 });
 
 test("quota blocks show a reason and zero printed pages", () => {
-  const app = portal();
+  const app = portal({ dashboard: { role: "admin" } });
   app.badge = (state, label) => [state, label];
   const job = { decision: "block", reason: "quota_exceeded", pages: 10, printedPages: null };
   assert.deepEqual(app.jobDecisionBadge(job), ["block", "Blocked (quota exceeded)"]);
   assert.equal(app.printedPageLabel(job), 0);
   assert.equal(app.printedPageLabel({ decision: "allow" }), "Unconfirmed");
+  app.dashboard.role = "manager";
+  assert.equal(app.printedPageLabel({ decision: "observed" }), "—");
+  assert.equal(app.printedPageLabel(job), 0);
+  assert.equal(app.confirmationDetail({ blockedJobs: "1", unconfirmedJobs: "4" }), "1 job blocked");
+  assert.equal(app.confirmationDetail({ blockedJobs: "0" }), "0 jobs blocked");
+  app.dashboard.role = "employee";
+  assert.equal(app.printedPageLabel({ decision: "observed", printedPages: null }), 0);
+  assert.equal(app.printedPageLabel({ decision: "allow", printedPages: 5 }), 5);
+  assert.equal(app.printedPageLabel(job), 0);
 });
 
 test("manager printers show availability and last use in Sri Lanka time", () => {
@@ -160,8 +181,8 @@ test("manager printers show availability and last use in Sri Lanka time", () => 
   assert.equal(rows[0][1], "Available");
   assert.match(rows[0][2], /(?:14|2):36/);
   assert.equal(rows[1][2], "No recorded use");
-  app.renderDepartmentPrinters([{ name: "Office", healthy: true, pages: "6", unconfirmedJobs: "2" }], "manager", true);
-  assert.deepEqual([...headers].slice(2,4), ["Printed pages", "Unconfirmed jobs"]);
+  app.renderDepartmentPrinters([{ name: "Office", healthy: true, pages: "6", blockedJobs: "2", unconfirmedJobs: "5" }], "manager", true);
+  assert.deepEqual([...headers].slice(2,4), ["Printed pages", "Blocked jobs"]);
   assert.deepEqual([...rows[0]].slice(2,4), ["6", "2"]);
 });
 
@@ -179,6 +200,75 @@ test("manager metrics use only the managed department's recorded usage", () => {
   assert.equal(app.confirmationDetail({ unconfirmedJobs: "0" }), "Confirmed by Windows");
   assert.equal(cards["Quota Used"], "20");
   assert.equal(cards["Remaining Quota"], "468");
+});
+
+test("employee contributions use the full monthly allocation and preserve overages", () => {
+  const app = portal();
+  app.element = () => ({ setAttribute() {}, append(bar, label) { this.bar = bar; this.label = label; } });
+  const one = app.departmentContribution("1", 600);
+  assert.equal(one.label, "1 / 600 (0.17%)");
+  assert.equal(one.bar.max, 600);
+  assert.equal(one.bar.value, 1);
+  assert.equal(app.departmentContribution("0", 600).label, "0 / 600 (0%)");
+  assert.equal(app.departmentContribution("750", 600).label, "750 / 600 (125%)");
+  assert.match(app.departmentContribution("14", undefined), /14 pages.*unavailable/);
+});
+
+test("normal monthly quota warnings ignore reservations and keep extra pages available", () => {
+  const app = portal();
+  const quota = { normalPages: 600, allocated: 700, used: 600, reserved: 10,
+    startDate: "2026-12-01", endDate: "2026-12-31" };
+  assert.equal(app.overMonthlyQuota(quota), false);
+  quota.used++;
+  assert.equal(app.overMonthlyQuota(quota), true);
+  assert.equal(app.quotaStatus(quota, "2026-12-29")[0], "Above normal quota");
+  assert.equal(app.overMonthlyQuota({ ...quota, normalPages: null }), false);
+  assert.equal(app.overMonthlyQuota({ ...quota, normalPages: 0 }), true);
+  const totals = app.quotaTotals([quota, { allocated: 5000, used: 0, normalPages: 5000 }]);
+  assert.equal(totals.overDepartments, 1);
+  assert.equal(totals.allocated, 5700);
+});
+
+test("employee job ring centres printed pages while the segments count jobs", () => {
+  const personalTotals = { jobs: 1, printedPages: "0", printed: 0, blocked: 0, held: 0 };
+  const app = portal({ dashboard: { personalTotals, quotas: [], permissions: [] } });
+  app.metrics = () => {};
+  app.element = () => ({ append() {} });
+  app.document = { getElementById: () => ({ replaceChildren() {} }) };
+  let ring;
+  app.managerRing = (value, caption, entries) => { ring = [value, caption, ...entries.map(e => e[1])]; };
+  app.renderEmployeeOverview();
+  assert.deepEqual(ring, ["0", "Printed pages", 0, 0, 0, 1]);
+  Object.assign(personalTotals, { printedPages: "14", printed: 1 });
+  app.renderEmployeeOverview();
+  assert.deepEqual(ring, ["14", "Printed pages", 1, 0, 0, 0]);
+});
+
+test("employee quota ring compares personal pages with department usage and handles empty usage", () => {
+  const app = portal();
+  app.managerRing = (value, caption, entries) => ({ value, counts: Array.from(entries, entry => entry[1]) });
+  const chart = app.employeeQuotaChart({ allocated: 600, personalPages: "15", used: 75, reserved: 5 });
+  assert.equal(chart.value, "20%");
+  assert.deepEqual(chart.counts, [15, 60, 5, 520]);
+  const empty = app.employeeQuotaChart({ allocated: 600, personalPages: "0", used: 0, reserved: 0 });
+  assert.equal(empty.value, "0");
+  assert.deepEqual(empty.counts, [0, 0, 0, 600]);
+});
+
+test("manager quota chart separates reservations and shows excess without a negative slice", () => {
+  const app = portal();
+  app.managerRing = (value, caption, entries) => ({
+    value, caption, counts: Array.from(entries, entry => entry[1]),
+    append(message) { this.warning = message; },
+  });
+  app.element = (_, text) => text;
+  const quota = { allocated: 1000, used: 340, reserved: 60 };
+  const chart = app.managerQuotaChart(quota);
+  assert.equal(chart.value, "40%");
+  assert.deepEqual(chart.counts, [340, 60, 600]);
+  const excess = app.managerQuotaChart({ ...quota, used: 1100 });
+  assert.deepEqual(excess.counts, [1100, 60, 0]);
+  assert.equal(excess.warning, "160 pages over limit");
 });
 
 test("monthly quota card separates printed and reserved pages across departments", () => {
@@ -295,22 +385,23 @@ test("print contribution opens that employee's monthly job history", async () =>
   });
   const nodes = new Map(["employee-log", "employee-log-prev", "employee-log-next", "employee-log-jobs",
     "employee-log-title", "employee-log-summary", "employee-log-page"].map(id => [id, control()]));
-  const app = portal({ document: { getElementById: id => nodes.get(id) } });
+  const app = portal({ dashboard: { role: "manager" }, document: { getElementById: id => nodes.get(id) } });
   let requested;
   app.request = async url => {
     requested = url;
     return { jobs: [], hasNext: false };
   };
   app.table = () => {};
-  app.text = () => {};
+  app.text = (id, value) => { nodes.get(id).textContent = value; };
   const activity = app.createEmployeeActivity();
   activity.showContribution({
     employeeKey: "user:42", employee: "Alex", owner: "alex", departmentId: 3,
-    department: "IT", jobs: 2, printedPages: "8",
+    department: "IT", jobs: 2, printedPages: "8", blockedJobs: "1",
   });
   await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(nodes.get("employee-log").open, true);
+  assert.match(nodes.get("employee-log-summary").textContent, /1 job blocked/);
   const query = new URL(requested, "http://localhost").searchParams;
   assert.equal(query.get("employeeKey"), "user:42");
   assert.equal(query.get("departmentId"), "3");

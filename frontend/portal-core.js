@@ -65,7 +65,17 @@ function badge(value, label = titleCase(value)) {
   return node;
 }
 
-function quotaUsageBar({ allocated, used, reserved = 0, observedPages = 0 }, label, showBalance = true) {
+function overMonthlyQuota(plan) {
+  return plan?.normalPages != null && Number(plan.used) > Number(plan.normalPages);
+}
+
+function monthlyWarning(plan) {
+  const extra = plan.used - plan.normalPages;
+  return number.format(extra) + (extra === 1 ? " page" : " pages") + " above the normal monthly quota of " + number.format(plan.normalPages);
+}
+
+function quotaUsageBar(plan, label, showBalance = true) {
+  const { allocated, used, reserved = 0, observedPages = 0 } = plan;
   const usage = element("div", "", "quota-usage");
   const bar = document.createElement("progress");
   const remaining = allocated - used - reserved;
@@ -75,8 +85,10 @@ function quotaUsageBar({ allocated, used, reserved = 0, observedPages = 0 }, lab
   bar.value = allocated === 0 && used > 0 ? 1 : Math.min(used, allocated);
   bar.setAttribute("aria-label", label);
   bar.setAttribute("aria-valuetext", showBalance ? usedText + ", " + balanceText : usedText);
-  if (remaining < 0) usage.classList.add("quota-usage-exceeded");
+  if (remaining < 0 || overMonthlyQuota(plan) || plan.overDepartments) usage.classList.add("quota-usage-exceeded");
   usage.append(element("strong", usedText), bar);
+  if (overMonthlyQuota(plan)) usage.append(element("span", monthlyWarning(plan)));
+  if (plan.overDepartments) usage.append(element("span", "Departments above normal monthly quota: " + plan.overDepartments));
   if (showBalance && reserved) usage.append(element("span", number.format(reserved) + " pages reserved"));
   if (showBalance) usage.append(element("span", balanceText));
   if (observedPages > 0) {

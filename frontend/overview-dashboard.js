@@ -36,9 +36,10 @@ const overviewDashboard = (() => {
       : [];
   }
   function quotaInfo(plans) {
-    const { used, reserved, allocated } = quotaTotals(plans);
+    const { used, reserved, allocated, overDepartments = 0 } = quotaTotals(plans);
     return {
       allocated,
+      overDepartments,
       remaining: allocated - used - reserved,
       percent: allocated ? Math.round((100 * (used + reserved)) / allocated) : null,
     };
@@ -56,7 +57,7 @@ const overviewDashboard = (() => {
       access.showQuota && [
         "Quota used",
         quota.percent === null ? "—" : quota.percent + "%",
-        quota.percent === null ? "No active monthly quota" : fmt(quota.remaining) + " pages left",
+        quota.percent === null ? "No active monthly quota" : fmt(quota.remaining) + " pages left" + (quota.overDepartments ? " | Above normal quota: " + quota.overDepartments + " dept." : ""),
         hasGrant(dashboard, "quotas.manage") ? "quota" : "",
       ],
       access.showPrinters && [
@@ -75,7 +76,7 @@ const overviewDashboard = (() => {
     const cards = values.map((value, index) => {
       if (!value) return "";
       const [label, total, detail, page] = value;
-      return `<button class="metric" data-tone="${index % 2 ? "mint" : "blue"}" ${page ? `data-page="${page}"` : "disabled"}>
+      return `<button class="metric${index < 2 && quota.overDepartments ? " above-monthly" : ""}" data-tone="${index % 2 ? "mint" : "blue"}" ${page ? `data-page="${page}"` : "disabled"}>
         <span class="metric-icon" aria-hidden="true">${icon(paths[index])}</span>
         <span class="metric-content"><span>${esc(label)}</span><strong>${esc(total)}</strong><small class="metric-detail">${esc(detail)}</small></span>
       </button>`;
@@ -91,6 +92,7 @@ const overviewDashboard = (() => {
     };
   }
   function shade(j, k) {
+    if (departments[j]?.plans.some(overMonthlyQuota)) return k == null ? "#b42338" : "hsl(351 65% " + (38 + 7 * (k % 4)) + "%)";
     const hue = [215, 166, 264, 192, 340, 25][j] ?? (j * 137) % 360;
     return "hsl(" + hue + (k === undefined ? " 65% 37%" : " 76% " + [72, 86, 63][k % 3] + "%") + ")";
   }
@@ -98,13 +100,14 @@ const overviewDashboard = (() => {
     return `<span class=swatch style="background:${shade(j, k)}"></span>`;
   }
   function siteLine({ list, plans, pages, healthy, localName, index }, total = false) {
-    const { allocated, remaining, percent } = quotaInfo(plans);
+    const { allocated, remaining, percent, overDepartments } = quotaInfo(plans);
+    const alert = overDepartments ? ' class="above-monthly" title="Above normal monthly quota"' : "";
     const status = !list.length
       ? "—"
       : healthy === list.length
         ? pill("All online")
         : pill(list.length - healthy + " unavailable", "bad");
-    const head = `<tr class=dept><td>${total ? "Site total" : swatch(index) + esc(localName)}</td><td>${list.length}</td><td>${status}</td><td>${fmt(pages)}</td><td>${plans.length ? fmt(allocated) : "—"}</td><td>${plans.length ? fmt(remaining) : "—"}</td><td title="Monthly quota used and reserved">${percent === null ? "—" : `<span class=bar><span style="width:${Math.min(100, percent)}%;background:${percent >= 90 ? "#de8c1d" : "#6364c6"}"></span></span><b>${percent}%</b>`}</td></tr>`;
+    const head = `<tr class=dept><td>${total ? "Site total" : swatch(index) + esc(localName)}</td><td>${list.length}</td><td>${status}</td><td${alert}>${fmt(pages)}</td><td>${plans.length ? fmt(allocated) : "—"}</td><td>${plans.length ? fmt(remaining) : "—"}</td><td${alert || ' title="Monthly quota used and reserved"'}>${percent === null ? "—" : `<span class=bar><span style="width:${Math.min(100, percent)}%;background:${overDepartments ? "#b42338" : percent >= 90 ? "#de8c1d" : "#6364c6"}"></span></span><b>${percent}%</b>`}</td></tr>`;
     if (total) return head;
     return (
       head +
@@ -112,7 +115,7 @@ const overviewDashboard = (() => {
         .map((p, k) => {
           const state = printerStatus(p);
           const canEdit = hasGrant(dashboard, "printers.manage");
-          return `<tr class=sub data-printer="${printers.indexOf(p)}" ${canEdit ? "tabindex=0" : ""}><td>${swatch(index, k)}${esc(p.name)}</td><td>${esc(p.windowsQueue || "—")}</td><td>${state === "available" ? pill("Online") : pill(printerStatuses[state][0], state === "error" ? "bad" : "warn")}</td><td>${fmt(pagesOf(p))}</td><td colspan=3>Host · ${esc(p.hosts || "—")} ${canEdit ? "<em>Printer details ›</em>" : ""}</td></tr>`;
+          return `<tr class=sub data-printer="${printers.indexOf(p)}" ${canEdit ? "tabindex=0" : ""}><td>${swatch(index, k)}${esc(p.name)}</td><td>${esc(p.windowsQueue || "—")}</td><td>${state === "available" ? pill("Online") : pill(printerStatuses[state][0], state === "error" ? "bad" : "warn")}</td><td${alert}>${fmt(pagesOf(p))}</td><td colspan=3>Host · ${esc(p.hosts || "—")} ${canEdit ? "<em>Printer details ›</em>" : ""}</td></tr>`;
         })
         .join("")
     );
@@ -172,21 +175,32 @@ ${rows.length ? `<button class=tableSize>${tableSizeLabel(wide)}</button>${usage
   function ranking(group, rows, description) {
     const ranked = [...rows].sort((a, b) => b.pages - a.pages || a.name.localeCompare(b.name));
     const peak = ranked[0]?.pages || 1;
-    const bars = ranked.map(({ name, pages, location }) =>
-      `<li><div><strong>${esc(name)}</strong>${location ? `<small>${esc(location)}</small>` : ""}</div><div class=track aria-hidden=true><span style="width:${(100 * pages) / peak}%"></span></div><b>${fmt(pages)}</b></li>`
+    const bars = ranked.map(({ name, pages, location, limit, over }) =>
+      `<li${over ? ' class="above-monthly"' : ""}><div><strong>${esc(name)}</strong>${location ? `<small>${esc(location)}</small>` : ""}</div><div class=track aria-hidden=true><span style="width:${Math.min(100, (100 * pages) / (limit === 0 ? 1 : limit ?? peak))}%"></span></div><b>${fmt(pages)}${limit == null ? "" : " / " + fmt(limit)}</b></li>`
     ).join("");
-    return `<section><div class="row pad"><div><h2>Print usage by ${group}</h2><p>${description}</p></div><small>Month to date ? ${today}</small></div>
+    return `<section><div class="row pad"><div><h2>Print usage by ${group}</h2><p>${description}</p></div><small>Month to date &middot; ${today}</small></div>
 ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers.</p>"}</section>`;
   }
   function departmentRanking() {
-    return ranking("department", departments.map(d => ({
-      name: `${d.site}.${d.localName}`, pages: d.pages,
-    })), "Pages printed across all printers in each department, highest to lowest");
+    const rows = departments.map(d => {
+      const row = { name: `${d.site}.${d.localName}`, pages: d.pages };
+      if (!access.showQuota) return row;
+      const { allocated } = quotaTotals(d.plans);
+      const exceeded = d.plans.find(overMonthlyQuota);
+      if (exceeded) return { ...row, limit: allocated, over: true, location: monthlyWarning(exceeded) };
+      return allocated > 0
+        ? { ...row, limit: allocated }
+        : { ...row, limit: portalConfig.departmentReferencePages, location: "No quota (shared reference)" };
+    });
+    return ranking("department", rows, access.showQuota
+      ? "Pages printed / monthly quota, highest usage first"
+      : "Pages printed across all printers in each department, highest to lowest");
   }
   function printerRanking() {
+    const over = new Set(departments.filter(d => d.plans.some(overMonthlyQuota)).map(d => d.id));
     const locations = new Map(departments.map(d => [d.id, `${d.site} / ${d.localName}`]));
     return ranking("printer", printers.map(p => ({
-      name: p.name, pages: pagesOf(p), location: locations.get(p.departmentId),
+      name: p.name, pages: pagesOf(p), location: locations.get(p.departmentId), over: over.has(p.departmentId),
     })), "Pages printed per printer, highest to lowest");
   }
   function statusChart({ counts, total }) {

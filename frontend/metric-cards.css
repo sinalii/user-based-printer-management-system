@@ -32,3 +32,4 @@
 .metric-content > span { color: var(--muted); font-weight: 650; }
 .metric strong { display: block; font-size: clamp(1.3rem, 2.5vw, 2.25rem); margin-top: .25rem; letter-spacing: -.045em; line-height: 1.15; overflow-wrap: anywhere; }
 .metric-detail { color: var(--muted); font-size: .84rem; margin-top: .3rem; }
+.metric.above-monthly .metric-content :is(strong, .metric-detail) { color: #b42338; }

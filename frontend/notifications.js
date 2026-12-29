@@ -80,6 +80,7 @@ function createNotifications() {
     $("notification-data").replaceChildren(...items.map(item => {
       const row = element("li", "");
       const link = element("button", "", "notification-link");
+      if (item.aboveMonthly) link.classList.add("above-monthly");
       link.type = "button";
       link.dataset.unread = String(!item.read);
       link.addEventListener("click", () => {

@@ -113,7 +113,7 @@ function createPrintActivity() {
       metrics("personal-usage-metrics", [
         ["Department", data.department ?? "Unassigned"],
         ...(data.totals ? [
-          ["My Printed Pages", number.format(BigInt(data.totals.printedPages)), confirmationDetail(data.totals)],
+          ["My Printed Pages", number.format(BigInt(data.totals.printedPages)), confirmationDetail(data.totals), "chart", null, data.quotas.some(overMonthlyQuota)],
         ] : []),
       ]);
       const plans = data.quotas.map((quota) => {
@@ -125,8 +125,9 @@ function createPrintActivity() {
         bars.append(department);
         if (quota.personalPages != null) {
           const contribution = element("div", "");
-          contribution.append(element("h4", "Your printed pages within this plan"),
-            quotaUsageBar({ allocated: quota.allocated, used: Number(quota.personalPages) }, title + " personal usage", false));
+          const personal = quotaUsageBar({ allocated: quota.allocated, used: Number(quota.personalPages) }, title + " personal usage", false);
+          if (overMonthlyQuota(quota)) personal.classList.add("quota-usage-exceeded");
+          contribution.append(element("h4", "Your printed pages within this plan"), personal);
           bars.append(contribution);
         }
         plan.append(element("h3", title), bars);
@@ -159,6 +160,7 @@ function createPrintActivity() {
 
   function reset() {
     cancel();
+    $("employee-jobs").replaceChildren();
     employeeHistoryExpanded = false;
     employeeHistoryOffset = 0;
     $("employee-history-search").value = "";

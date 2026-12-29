@@ -7,6 +7,7 @@ const portalConfig = Object.freeze({
   searchDelayMs: 180,
   filterDelayMs: 200,
   notificationIntervalMs: 60_000,
+  departmentReferencePages: 1000,
   overviewLimit: 5,
 });
 

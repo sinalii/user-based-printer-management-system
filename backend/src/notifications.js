@@ -1,7 +1,7 @@
 const { createHash } = require("node:crypto");
 const { has, pendingAccess } = require("./access-control");
 
-const { quotaUsage } = require("./print-history");
+const { quotaUsage, withMonthlyAllowance } = require("./print-history");
 
 async function notifications(pool, user) {
   const admin = user.role === "admin";
@@ -13,9 +13,9 @@ async function notifications(pool, user) {
 
   const may = permission => has(user, permission);
   const items = [];
-  const add = (target, title, detail, time = null, id = null, version = time) => {
+  const add = (target, title, detail, time = null, id = null, version = time, aboveMonthly = false) => {
     const key = createHash("sha256").update(JSON.stringify([target, id, version])).digest("hex");
-    items.push({ key, target, title, detail, time, id });
+    items.push({ key, target, title, detail, time, id, ...(aboveMonthly ? { aboveMonthly } : {}) });
   };
 
   if (admin && may("printers.manage") && may("agents.manage")) {
@@ -59,16 +59,17 @@ async function notifications(pool, user) {
   if (manager && user.departmentId && (may("quotas.view") || may("quotas.manage"))) {
     const { rows } = await pool.query(
       `SELECT q.id, d.name, q.period, q.used, q.reserved, q.allocated, q."allocationChangedAt",
-              q.used + q.reserved >= 0.8 * q.allocated AS warning
-       FROM ${quotaUsage} q JOIN "SiteDepartment" d ON d.id = q."departmentId"
+              q."normalPages", q.used + q.reserved >= 0.8 * q.allocated AS warning
+       FROM ${withMonthlyAllowance(quotaUsage)} q JOIN "SiteDepartment" d ON d.id = q."departmentId"
        WHERE q."departmentId" = $1
          AND (now() AT TIME ZONE 'Asia/Colombo')::date BETWEEN q."startDate" AND q."endDate"
-         AND (q.used + q.reserved >= 0.8 * q.allocated OR q."allocationChangedAt" >= now() - interval '30 days')
+         AND (q.used > q."normalPages" OR q.used + q.reserved >= 0.8 * q.allocated OR q."allocationChangedAt" >= now() - interval '30 days')
        ORDER BY warning DESC, q."allocationChangedAt" DESC NULLS LAST, d.name`, [user.departmentId]);
     for (const q of rows) {
-      const label = q.used + q.reserved >= q.allocated ? "Quota exhausted" : q.warning ? "Quota running low" : "Quota updated";
+      const over = q.normalPages != null && q.used > q.normalPages;
+      const label = q.used + q.reserved >= q.allocated ? "Quota exhausted" : over ? "Above normal monthly quota" : q.warning ? "Quota running low" : "Quota updated";
       add("quota", label + " · " + q.name, q.period + " · " + q.used + " of " + q.allocated + " pages used, " + q.reserved + " reserved",
-        q.warning ? null : q.allocationChangedAt, q.id, [label, q.allocationChangedAt]);
+        q.warning || over ? null : q.allocationChangedAt, q.id, [label, q.allocationChangedAt], over);
     }
   }
   if (manager && user.departmentId && may("quotas.request")) {

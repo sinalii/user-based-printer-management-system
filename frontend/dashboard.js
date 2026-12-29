@@ -9,6 +9,15 @@ function renderDashboard() {
   renderWorkspaceHeader(context);
   renderNavigation(context);
   renderPanelAccess(context);
+  $("employee-charts").hidden = !context.employee;
+  $("department-overview-grid").hidden = context.employee;
+  $("overview-extra").hidden = context.employee;
+  if (context.employee) {
+    $("manager-request-panel").hidden = true;
+    renderEmployeeOverview();
+    printActivity.renderHistory();
+    return;
+  }
   renderReportLinks();
   renderAgents(context);
   renderQuotaSummary(context);
@@ -16,7 +25,6 @@ function renderDashboard() {
   if (adminData) renderAdmin();
   if (accessData) portalAccounts.render();
   if (!context.admin) renderDepartmentOverview(context);
-  if (context.employee) printActivity.renderHistory();
   printActivity.render();
 }
 
@@ -30,6 +38,7 @@ function showAccess(requirePasswordChange = false) {
   access.reset(requirePasswordChange);
   portalAccounts.reset();
   printActivity.reset();
+  $("employee-charts").replaceChildren();
   dashboard = null;
   adminData = null;
   accessData = null;

@@ -143,7 +143,21 @@ function monitorActiveQueue(active) {
   refreshQueue();
 }
 
-function renderQuotaSummary({ admin }) {
+function departmentContribution(printedPages, allocated) {
+  const pages = number.format(BigInt(printedPages));
+  if (!(allocated > 0)) return pages + " pages · Quota unavailable";
+  const comparison = element("div", "", "manager-comparison");
+  const bar = element("progress", "");
+  bar.setAttribute("aria-hidden", "true");
+  bar.max = Number(allocated);
+  bar.value = Math.min(Number(printedPages), bar.max);
+  const percent = 100 * Number(printedPages) / bar.max;
+  const share = percent > 0 && percent < 0.01 ? "<0.01%" : number.format(Number(percent.toFixed(2))) + "%";
+  comparison.append(bar, pages + " / " + number.format(allocated) + " (" + share + ")");
+  return comparison;
+}
+
+function renderQuotaSummary({ admin, manager }) {
   const { departments, quotas } = dashboard;
   $("quota-form").elements.departmentId.replaceChildren(...(adminData?.departments ?? departments)
     .map(({ id, name }) => new Option(name, id)));
@@ -153,14 +167,31 @@ function renderQuotaSummary({ admin }) {
       quotaUsageBar(quota, quota.department + " quota")]), "No quotas have been configured.");
   $("contribution-panel").hidden = admin || dashboard.totals === null;
   if ($("contribution-panel").hidden) return;
-  const rows = dashboard.contributions.map(item => {
+  const contributions = manager
+    ? [...dashboard.contributions].sort((a, b) => b.printedPages - a.printedPages)
+    : dashboard.contributions;
+  const today = dayFormat.format(new Date());
+  const monthlyLimits = new Map(quotas
+    .filter(q => q.period === today.slice(0, 7) && quotaPlanActive(q, today))
+    .map(q => [q.departmentId, q]));
+  const rows = contributions.map(item => {
     const employee = element("button", item.employee, "employee-log-link");
     employee.type = "button";
     employee.setAttribute("aria-haspopup", "dialog");
     employee.addEventListener("click", () => employeeActivity.showContribution(item));
-    return [item.department, employee, number.format(item.jobs), number.format(BigInt(item.printedPages)), number.format(item.unconfirmedJobs ?? 0)];
+    const plan = monthlyLimits.get(item.departmentId);
+    let pages = manager
+      ? departmentContribution(item.printedPages, plan?.allocated)
+      : number.format(BigInt(item.printedPages));
+    if (overMonthlyQuota(plan)) {
+      if (typeof pages === "string") pages = element("span", pages);
+      pages.classList.add("above-monthly");
+      pages.title = "Department usage is " + monthlyWarning(plan);
+    }
+    return [item.department, employee, number.format(item.jobs), pages, number.format((manager ? item.blockedJobs : item.unconfirmedJobs) ?? 0)];
   });
-  table("print-contributions", ["Department", "Employee", "Jobs", "Printed pages", "Unconfirmed jobs"],
+  table("print-contributions", ["Department", "Employee", "Jobs",
+    manager ? "Printed pages / department quota" : "Printed pages", manager ? "Blocked jobs" : "Unconfirmed jobs"],
     rows, "No print jobs recorded this month.");
   for (const row of $("print-contributions").querySelectorAll("tbody tr")) {
     row.addEventListener("click", event => {
@@ -169,19 +200,33 @@ function renderQuotaSummary({ admin }) {
   }
 }
 
-function renderDepartmentOverview({ manager, employee }) {
+function renderDepartmentOverview({ manager }) {
   const { printers, departments, quotas, role } = dashboard;
   const today = dayFormat.format(new Date());
   const activeQuotas = quotas.filter((quota) => quotaPlanActive(quota, today));
+  const over = activeQuotas.some(q => q.departmentId === dashboard.managedDepartmentId && overMonthlyQuota(q));
   const department = departments.find(({ id }) => id === dashboard.managedDepartmentId)?.name ??
     activeQuotas.find((quota) => quota.departmentId === dashboard.managedDepartmentId)?.department;
   if (manager) renderManagerMetrics(department, activeQuotas, today, printers);
-  else if (employee) renderEmployeeMetrics(department);
   else {
     metrics("metrics", dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages)), confirmationDetail(dashboard.totals)]] : []);
   }
-  renderActivePlans(activeQuotas);
-  renderDepartmentPrinters(printers, role, hasGrant(dashboard, "printjobs.view_department", "printjobs.view_all", "reports.view_department", "reports.view_all"));
+  const health = $("manager-printer-health");
+  health.replaceChildren();
+  if (manager && printers.length && hasGrant(dashboard, "printers.view")) {
+    const counts = {};
+    for (const printer of printers) {
+      const state = printerStatus(printer);
+      counts[state] = (counts[state] ?? 0) + 1;
+    }
+    const states = Object.entries(printerStatuses).filter(([key]) => counts[key])
+      .map(([key, [label, color]]) => [label, counts[key], color]);
+    health.append(managerRing(number.format(counts.available ?? 0), "Available", states));
+  }
+  renderActivePlans(activeQuotas, manager);
+  const showVolume = hasGrant(dashboard, "printjobs.view_department", "printjobs.view_all", "reports.view_department", "reports.view_all");
+  renderDepartmentPrinters(printers, role, showVolume);
+  $("printers").classList.toggle("above-monthly", manager && over && showVolume);
 }
 
 function renderManagerMetrics(departmentName, activeQuotas, today, printers) {
@@ -192,30 +237,117 @@ function renderManagerMetrics(departmentName, activeQuotas, today, printers) {
   metrics("metrics", [
     ...(hasGrant(dashboard, "printers.view") ? [["Department Printers", printerCount, "Assigned to your department", "printer"]] : []),
     ["Monthly Print Quota", monthly ? number.format(monthly.allocated) : "No active plan", "Shared across department printers", "check"],
-    ...(dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages)), confirmationDetail(dashboard.totals), "printer"]] : []),
+    ...(dashboard.totals ? [["Printed pages this month", number.format(BigInt(dashboard.totals.printedPages)), confirmationDetail(dashboard.totals), "printer", null, overMonthlyQuota(monthly)]] : []),
     ...(monthly ? [
-      ["Quota Used", number.format(monthly.used), "Pages charged to the monthly plan", "chart"],
+      ["Quota Used", number.format(monthly.used), overMonthlyQuota(monthly) ? monthlyWarning(monthly) : "Pages charged to the monthly plan", "chart", null, overMonthlyQuota(monthly)],
       ["Remaining Quota", number.format(monthly.allocated - monthly.used - (monthly.reserved ?? 0)), "Pages remaining in the monthly plan", "file"],
     ] : []),
   ]);
 }
 
-function renderEmployeeMetrics(department) {
-  const totals = dashboard.personalTotals;
-  metrics("metrics", [
-    ...(totals ? [
-      ["My Printed Pages", number.format(BigInt(totals.printedPages)), confirmationDetail(totals), "printer"],
-    ] : []),
-    ["Department", department ?? (dashboard.managedDepartmentId == null ? "Unassigned" : "Assigned"), "Shared quota department", "building"],
+function employeeQuotaChart(plan) {
+  const mine = plan.personalPages == null ? null : Number(plan.personalPages);
+  const used = Number(plan.used);
+  const reserved = Number(plan.reserved);
+  const remaining = plan.allocated - used - reserved;
+  const over = overMonthlyQuota(plan);
+  const segments = mine == null ? [["Department used", used, over ? "#ac2039" : "#16836e"]] : [
+    ["My pages", mine, over ? "#ac2039" : "#175dc2"],
+    ["Rest of my department", Math.max(0, used - mine), over ? "#dc6374" : "#16836e"],
+  ];
+  const showShare = mine != null && used > 0;
+  const chart = managerRing(showShare ? number.format(100 * mine / used) + "%" : number.format(mine ?? used),
+    showShare ? "My share of usage" : mine == null ? "Used pages" : "My pages", [
+    ...segments, ["Reserved", reserved, "#e58316"], ["Remaining", Math.max(0, remaining), "#cddff9"],
   ]);
+  if (over) {
+    chart.classList.add("above-monthly");
+    chart.append(element("strong", monthlyWarning(plan), "manager-over-limit"));
+  }
+  if (remaining < 0) chart.append(element("strong", number.format(-remaining) + " pages over limit", "manager-over-limit"));
+  return chart;
 }
 
-function renderActivePlans(activeQuotas) {
+function renderEmployeeOverview() {
+  const { personalTotals: totals, quotas, department } = dashboard;
+  const monthly = quotas.find(q => q.periodType === "monthly");
+  const cards = [];
+  const addChart = (heading, description, chart) => {
+    const card = element("section", "", "card");
+    card.append(element("h2", heading), element("p", description, "secondary"), chart);
+    cards.push(card);
+  };
+  metrics("metrics", [
+    ["Department", department ?? "Unassigned", "Shared print quota", "building"],
+    ...(totals ? [
+      ["My printed pages", number.format(BigInt(totals.printedPages)), "This month", "printer", null, overMonthlyQuota(monthly)],
+    ] : []),
+    ...(monthly ? [["Department usage", number.format(monthly.used) + " / " + number.format(monthly.allocated),
+      "Monthly quota in pages", "chart", null, overMonthlyQuota(monthly)]] : []),
+  ]);
+  if (totals) {
+    const zeroPages = totals.jobs - totals.printed - totals.blocked - totals.held;
+    addChart("My print jobs", "Job outcomes this month", managerRing(number.format(BigInt(totals.printedPages)), "Printed pages", [
+      ["Printed", totals.printed, "#175dc2"], ["Blocked", totals.blocked, "#b42338"],
+      ["Held", totals.held, "#e58316"], ["0 pages recorded", zeroPages, "#94a3b8"],
+    ]));
+  }
+  for (const plan of [...quotas].sort((a, b) => Number(b === monthly) - Number(a === monthly))) {
+    const share = plan.allocated > 0 && plan.personalPages != null
+      ? "You used " + number.format(100 * Number(plan.personalPages) / plan.allocated) + "% of the " + number.format(plan.allocated) + "-page quota"
+      : number.format(plan.allocated) + " pages allocated";
+    addChart(titleCase(plan.periodType) + " department quota", share, employeeQuotaChart(plan));
+  }
+  if (!quotas.length && hasGrant(dashboard, "quotas.view")) {
+    addChart("Department quota", department ?? "No department assigned",
+      element("p", "No active quota to compare against.", "empty"));
+  }
+  $("employee-charts").replaceChildren(...cards);
+}
+
+function managerRing(value, caption, entries) {
+  const chart = element("div", "", "manager-chart");
+  const ring = element("div", "", "dashboard-ring");
+  drawDashboardRing(ring, value, caption, entries.map(([, count, color]) => [color, count]));
+  const legend = element("ul", "", "dashboard-legend");
+  for (const [label, count, color] of entries) {
+    const item = element("li", label);
+    item.style.setProperty("--legend-color", color);
+    item.append(element("strong", number.format(count)));
+    legend.append(item);
+  }
+  chart.append(ring, legend);
+  return chart;
+}
+
+function managerQuotaChart(quota) {
+  const used = Number(quota.used);
+  const reserved = Number(quota.reserved ?? 0);
+  const remaining = quota.allocated - used - reserved;
+  const over = overMonthlyQuota(quota);
+  const chart = managerRing(Number((100 * (used + reserved) / quota.allocated).toFixed(2)) + "%", "Used + reserved", [
+    ["Used", used, over ? "#b42338" : "var(--brand)"],
+    ["Reserved", reserved, "#e58316"],
+    ["Remaining", Math.max(0, remaining), "#cddff9"],
+  ]);
+  if (over) {
+    chart.classList.add("above-monthly");
+    chart.append(element("strong", monthlyWarning(quota), "manager-over-limit"));
+  }
+  if (remaining < 0) chart.append(element("strong", number.format(-remaining) + " pages over limit", "manager-over-limit"));
+  return chart;
+}
+
+function renderActivePlans(activeQuotas, manager) {
   const activeBars = activeQuotas.map((quota) => {
     const label = quota.department + " · " + titleCase(quotaPeriodType(quota.period));
     const plan = element("section", "", "quota-active-plan");
     plan.dataset.quotaId = quota.quotaId;
-    plan.append(element("h3", label), quotaUsageBar(quota, label));
+    if (manager && quotaPeriodType(quota.period) === "monthly" && quota.allocated > 0) {
+      plan.append(element("h3", label + " · " + number.format(quota.allocated) + " pages"), managerQuotaChart(quota));
+    } else {
+      plan.append(element("h3", label), quotaUsageBar(quota, label));
+    }
     return plan;
   });
   $("quota-meter").replaceChildren(...(activeBars.length ? activeBars : [element("p", "No active department quota to display.", "empty")]));
@@ -224,9 +356,9 @@ function renderActivePlans(activeQuotas) {
 function renderDepartmentPrinters(printers, role, showVolume = false) {
   text("printer-panel-title", "Department printers");
   if (role === "manager") {
-    table("printers", ["Printer", "Status", ...(showVolume ? ["Printed pages", "Unconfirmed jobs"] : []), "Last used (SLT)"],
+    table("printers", ["Printer", "Status", ...(showVolume ? ["Printed pages", "Blocked jobs"] : []), "Last used (SLT)"],
       printers.map((printer) => [printer.name,
-        printerBadge(printer), ...(showVolume ? [number.format(BigInt(printer.pages)), number.format(printer.unconfirmedJobs ?? 0)] : []),
+        printerBadge(printer), ...(showVolume ? [number.format(BigInt(printer.pages)), number.format(printer.blockedJobs ?? 0)] : []),
         printer.lastActivity ? displayDate(printer.lastActivity) : "No recorded use"]),
     "No printers are assigned to this department.");
   } else table("printers", ["Printer", "Jobs", "Printed pages", "Unconfirmed jobs", "Last activity (SLT)"],

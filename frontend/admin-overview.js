@@ -69,6 +69,7 @@ function quotaTotals(plans) {
     total.used += Number(quota.used);
     total.reserved += Number(quota.reserved ?? 0);
     total.allocated += Number(quota.allocated);
+    if (overMonthlyQuota(quota)) total.overDepartments = (total.overDepartments ?? 0) + 1;
     return total;
   }, { observedPages: 0, used: 0, allocated: 0, reserved: 0 });
 }
@@ -139,10 +140,13 @@ function renderDailyUsage(departmentUsage) {
   const dailyUsage = departmentUsage.filter(({ pagesToday }) => Number(pagesToday) > 0)
     .sort((left, right) => Number(right.pagesToday) - Number(left.pagesToday)).slice(0, portalConfig.overviewLimit);
   const maximum = Number(dailyUsage[0]?.pagesToday ?? 1);
+  const today = dayFormat.format(new Date());
+  const over = new Set((dashboard.quotas ?? []).filter(q => quotaPlanActive(q, today) && overMonthlyQuota(q)).map(q => q.department));
   const columns = element("div", "", "dashboard-columns");
   for (const { department, pagesToday } of dailyUsage) {
     const column = element("div", "", "dashboard-column");
     const value = element("div", "", "dashboard-column-value");
+    if (over.has(department)) value.classList.add("above-monthly");
     value.append(element("strong", number.format(BigInt(pagesToday))));
     value.style.setProperty("--bar-height", Number(pagesToday) / maximum * 100 + "%");
     const track = element("div", "", "dashboard-column-track");

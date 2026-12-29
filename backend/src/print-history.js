@@ -46,6 +46,18 @@ const quotaUsage = `(
   FROM "DepartmentQuotaUsage"
 )`;
 
+// Match the budget report. Approved requests are already included in allocated.
+const normalAllowance = (plan, extra) =>
+  `COALESCE(${plan}."recurringAllowance", greatest(0, ${plan}.allocated - ${extra}))`;
+const withMonthlyAllowance = source => `(
+  SELECT q.*, CASE WHEN q."periodType" = 'monthly' THEN
+    ${normalAllowance("q", "COALESCE(r.extra, 0)")}::double precision END AS "normalPages"
+  FROM ${source} q LEFT JOIN (
+    SELECT "quotaId", sum(pages) AS extra FROM "QuotaRequest"
+    WHERE status = 'approved' GROUP BY "quotaId"
+  ) r ON r."quotaId" = q.id
+)`;
+
 // Queue sightings without a settlement are context only. Never debit a quota from these totals.
 const adminQuotaUsage = `(
   WITH daily AS MATERIALIZED (
@@ -69,4 +81,4 @@ const employeeKey = `COALESCE('user:' || j."userId"::text, 'owner:' || lower(btr
 const unconfirmedJobs = `count(j."jobId") FILTER (WHERE j."printedPages" IS NULL
   AND (j.decision IS NULL OR j.decision IN ('allow', 'observed')))`;
 
-module.exports = { unconfirmedJobs, employeeKey, adminQuotaUsage, printDecisions, printHistory, accountingHistory, quotaUsage };
+module.exports = { unconfirmedJobs, employeeKey, adminQuotaUsage, printDecisions, printHistory, accountingHistory, quotaUsage, normalAllowance, withMonthlyAllowance };

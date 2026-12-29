@@ -266,12 +266,46 @@ label span, .secondary { color: var(--muted); font-weight: 400; }
 .manager-workspace #department-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .manager-workspace #department-overview-grid:has(> [hidden]) { grid-template-columns: minmax(0, 1fr); }
 .manager-workspace #printers-panel { order: -1; }
+.manager-workspace #overview-extra { display: contents; }
+.manager-workspace #quota-history, .manager-workspace #overview-agents-panel { order: 3; }
+.manager-workspace #contribution-panel .table { max-height: 25rem; }
+.manager-workspace #contribution-panel th { position: sticky; top: 0; }
+.manager-workspace #contribution-panel :is(td, th):nth-child(4) { width: 36%; }
+.manager-comparison {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) max-content;
+  gap: .85rem;
+  align-items: center;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.manager-comparison progress { width: 100%; height: 1.15rem; accent-color: var(--brand); }
+.manager-chart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 1.25rem 0;
+}
+.manager-chart .dashboard-ring { width: 10rem; margin: 0; }
+.manager-chart .dashboard-ring-center strong { font-size: 1.5rem; }
+.manager-chart .dashboard-ring-center span { font-size: .75rem; }
+.manager-chart .dashboard-legend { display: grid; flex: 1 1 12rem; max-width: 21rem; justify-content: stretch; font-size: .9rem; }
+.manager-chart li { display: flex; gap: .5rem; align-items: center; padding: .35rem 0; }
+.manager-chart li strong { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
+.manager-over-limit { flex-basis: 100%; color: #ac2635; text-align: center; }
 .single-page-workspace #activity, #employee-activity { order: 1; }
 .single-page-workspace #requests { order: 2; }
 .single-page-workspace #overview-extra, .single-page-workspace #manager-request-panel { order: 3; }
 .single-page-workspace [data-panel]:not(#overview, #activity, #requests) { order: 4; }
 .single-page-workspace .card { border-radius: 20px; box-shadow: 0 5px 18px #15365c08; }
 .employee-workspace #department-overview-grid { grid-template-columns: minmax(0, 1fr); }
+#employee-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); }
+#employee-charts:empty { display: none; }
+#employee-charts .manager-chart .dashboard-legend { flex-basis: 14rem; }
+#employee-charts .dashboard-ring-center strong { font-size: clamp(1rem, 2vw, 1.45rem); }
 .employee-workspace #metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .personal-activity-slot { display: contents; }
 .personal-quota-plans { display: grid; gap: .8rem; margin-top: .9rem; }
@@ -333,12 +367,18 @@ progress { width: 100%; height: 14px; accent-color: var(--brand); }
 }
 .quota-usage span { color: var(--muted); font-size: .83rem; }
 .quota-usage-exceeded progress { accent-color: #b63958; }
+.quota-usage-exceeded strong, #print-contributions .above-monthly,
+.manager-chart.above-monthly .dashboard-ring-center strong,
+.manager-chart.above-monthly li:first-child strong,
+#printers.above-monthly td:nth-child(3),
+.notification-link.above-monthly :is(strong, span) { color: #b42338; font-weight: 700; }
+.manager-comparison.above-monthly progress { accent-color: #b42338; }
 .quota-usage-exceeded span { color: #96354a; font-weight: 650; }
 .quota-active-plan h3 { margin: 0 0 .5rem; font-size: .95rem; }
 .quota-active-plan + .quota-active-plan { border-top: 1px solid var(--line); padding-top: .75rem; }
 .quota-overview-usage { display: grid; gap: .45rem; align-content: center; min-height: 9rem; }
 .table { overflow-x: auto; margin-top: .85rem; }
-.printer-actions { display: flex; gap: .35rem; }
+.printer-actions { display: flex; gap: .35rem; width: max-content; white-space: nowrap; }
 .printer-actions button { padding: .28rem .5rem; border-radius: 6px; font-size: .76rem; color: var(--brand); }
 .printer-actions button:last-child { color: #ac2635; border-color: #efc5cc; }
 .printer-actions button:last-child:hover { background: #fff1f2; border-color: #ac2635; }
@@ -558,10 +598,12 @@ dialog::backdrop { background: #102243a8; }
 #quota-repeat { display: flex; align-items: center; gap: .4rem; padding-block: .7rem; }
 #quota-repeat input { width: auto; accent-color: var(--brand); }
 #quota-form input[readonly] { background: var(--background); color: var(--muted); }
-.admin-overview {
+.admin-overview, .manager-chart {
   --queue-healthy: #22a06b;
   --queue-unmonitored: #e6a22d;
   --queue-attention: #d54b67;
+}
+.admin-overview {
   display: grid;
   gap: 1rem;
 }
@@ -645,6 +687,7 @@ dialog::backdrop { background: #102243a8; }
 }
 .dashboard-column-value strong { position: absolute; bottom: 100%; inset-inline: 0; color: var(--deep); font-size: .78rem; }
 .dashboard-column:first-child .dashboard-column-value { background: var(--brand); }
+.dashboard-column .dashboard-column-value.above-monthly { background: #b42338; }
 .usage-chart-scroll { overflow-x: auto; padding: .15rem .3rem .7rem; }
 .usage-chart-scroll:focus-visible { outline-offset: -3px; border-radius: 8px; }
 .usage-chart-columns { list-style: none; padding: 0; margin: 0; gap: .8rem; }
