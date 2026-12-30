@@ -167,7 +167,7 @@ const overviewDashboard = (() => {
       .map((site, i) => {
         const group = departments.filter((d) => d.site === site);
         const n = group.length;
-        return `<button aria-pressed="${site === selectedSite}" data-site="${i}">${esc(site)}<small>${n} dept${n === 1 ? "" : "s"} · ${group.reduce((s, d) => s + d.list.length, 0)} printers</small></button>`;
+        return `<button aria-pressed="${site === selectedSite}" style="--site:${siteColor(i)}" data-site="${i}">${esc(site)}<small>${n} dept${n === 1 ? "" : "s"} · ${group.reduce((s, d) => s + d.list.length, 0)} printers</small></button>`;
       })
       .join("")}</div>
 ${rows.length ? `<button class=tableSize>${tableSizeLabel(wide)}</button>${usageRings(rows)}` : "<p class=pad>No departments registered.</p>"}`;
@@ -181,20 +181,24 @@ ${rows.length ? `<button class=tableSize>${tableSizeLabel(wide)}</button>${usage
     return `<section><div class="row pad"><div><h2>Print usage by ${group}</h2><p>${description}</p></div><small>Month to date &middot; ${today}</small></div>
 ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers.</p>"}</section>`;
   }
-  function departmentRanking() {
-    const rows = departments.map(d => {
-      const row = { name: `${d.site}.${d.localName}`, pages: d.pages };
-      if (!access.showQuota) return row;
-      const { allocated } = quotaTotals(d.plans);
-      const exceeded = d.plans.find(overMonthlyQuota);
-      if (exceeded) return { ...row, limit: allocated, over: true, location: monthlyWarning(exceeded) };
-      return allocated > 0
-        ? { ...row, limit: allocated }
-        : { ...row, limit: portalConfig.departmentReferencePages, location: "No quota (shared reference)" };
+  function siteColor(index) {
+    return ["#245bc2", "#087960", "#8144b7", "#b35410", "#b02d69", "#09738c"][index]
+      ?? "hsl(" + (index * 137.5) % 360 + " 65% 35%)";
+  }
+
+  function factoryUsage() {
+    const totals = new Map(sites.map(site => [site, 0]));
+    for (const { site, pages } of departments) totals.set(site, totals.get(site) + pages);
+    const peak = Math.max(1, ...totals.values());
+    const bars = sites.map((site, index) => {
+      const pages = totals.get(site);
+      return `<li style="--site:${siteColor(index)}"><div><strong>${esc(site)}</strong></div>
+        <div class=track aria-hidden=true><span style="width:${100 * pages / peak}%"></span></div>
+        <b>${fmt(pages)}</b></li>`;
     });
-    return ranking("department", rows, access.showQuota
-      ? "Pages printed / monthly quota, highest usage first"
-      : "Pages printed across all printers in each department, highest to lowest");
+    return `<section><div class="row pad"><h2>Overall usage by site</h2>
+      <small>Pages printed this month &middot; ${today}</small></div>
+      <ol class="ranking factory">${bars.join("")}</ol></section>`;
   }
   function printerRanking() {
     const over = new Set(departments.filter(d => d.plans.some(overMonthlyQuota)).map(d => d.id));
@@ -223,7 +227,7 @@ ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers
 <div class=legend>${states.map((k) => `<span><i style="background:${colors[k]}"></i>${printerStatuses[k][0]} <b>${counts[k]}</b></span>`).join("")}</div></section>`;
   }
   function insights({ attention }) {
-    return `<section class=pad><h2>Actionable Insights</h2>${
+    return `<section class=pad id=insights tabindex="-1"><h2>Actionable Insights</h2>${
       attention
         ? `<button class=insight ${canOpenPrinters() ? 'data-page="master-printers"' : "disabled"}><i aria-hidden=true>!</i><span>Queues needing attention · ${attention}<small>Agents without a recent healthy check-in or printers reporting errors</small></span><em>→</em></button>`
         : "<p>No monitored queues need attention.</p>"
@@ -389,8 +393,9 @@ ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers
     offset = 0;
     root.innerHTML = `<link rel="stylesheet" href="overview-dashboard.css">
 ${cards(health, pending)}
+${breakdown && sites.length ? factoryUsage() : ""}
 ${breakdown && sites.length ? `<section id=sitePanel class="${wide ? "wide" : ""}">${sitePanel()}</section>` : ""}
-<div class=charts>${breakdown && departments.length ? departmentRanking() : ""}${access.showPrinters ? statusChart(health) : ""}</div>
+<div class=charts>${access.showPrinters ? statusChart(health) : ""}</div>
 ${breakdown ? printerRanking() : ""}
 ${access.showPrinters ? insights(health) : ""}
 ${access.showVolume ? historyCard() : ""}`;

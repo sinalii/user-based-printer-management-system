@@ -94,17 +94,6 @@ function printerDepartmentEditor(printer, departments) {
   });
 }
 
-function togglePolicy(policy) {
-  const button = element("button", policy.enabled ? "Disable" : "Enable");
-  button.type = "button";
-  button.addEventListener("click", () => run(async () => {
-    await request(adminPath("/policies/" + policy.id), { method: "PATCH", body: { enabled: !policy.enabled } });
-    await load();
-    text("status", "Print policy updated.");
-  }, "status", [button]));
-  return button;
-}
-
 function portalUserLink() {
   const link = element("a", "Users & Access");
   link.href = "#users";
@@ -120,12 +109,6 @@ function bindAdminForms() {
     text("status", "Department added.");
   });
   bindDiscovery();
-  submit("policy-form", "status", async ({ name, maxPages, decision }, form) => {
-    await request(adminPath("/policies"), { method: "POST", body: { name, maxPages: Number(maxPages), decision } });
-    form.reset();
-    await load();
-    text("status", "Print policy created.");
-  });
 }
 
 let printerTab;
@@ -135,6 +118,18 @@ function selectPrinterTab(tab) {
     $(key + "-section").hidden = key !== tab || !hasGrant(dashboard, "printers.manage", "agents.manage");
     $("show-" + key).classList.toggle("primary", key === tab);
   }
+}
+
+const discoveryDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: portalConfig.timeZone });
+const discoveryTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: portalConfig.timeZone });
+
+function lastSeenCell(value) {
+  if (!value) return displayDate(value);
+  const seen = new Date(value);
+  const cell = element("time", discoveryDate.format(seen) + ",");
+  cell.dateTime = seen.toISOString();
+  cell.append(document.createElement("br"), discoveryTime.format(seen));
+  return cell;
 }
 
 function renderDiscovery() {
@@ -153,7 +148,7 @@ function renderDiscovery() {
         actions.append(review);
       } else actions.append(discoveryButton(r, "restore"));
       if (r.history.length) actions.append(discoveryHistory(r));
-      return [r.host, r.ip, r.queue || "No local printers", r.driver, r.port, displayDate(r.seen), actions];
+      return [r.host, r.ip, r.queue || "No local printers", r.driver, r.port, lastSeenCell(r.seen), actions];
     });
   }
   const columns = ["Host PC", "IP address", "Windows queue", "Driver", "Port", "Last seen", "Actions"];

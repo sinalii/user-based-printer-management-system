@@ -59,15 +59,37 @@ function printerActions(printer) {
   return group;
 }
 
+function renderPrinterCosts(printers) {
+  const rate = $("page-rate");
+  const panel = $("printer-costs");
+  panel.hidden = !hasGrant(dashboard, "printjobs.view_all");
+  if (panel.hidden) return;
+  const top = printers.filter(p => Number(p.printedThisMonth) > 0)
+    .sort((a, b) => b.printedThisMonth - a.printedThisMonth || a.name.localeCompare(b.name))
+    .slice(0, 5);
+  const money = new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" });
+  function update() {
+    const price = rate.valueAsNumber;
+    table("cost-ranking", ["Printer", "Site and department", "Pages", "Estimated cost"],
+      top.map(p => [p.name, p.location, number.format(p.printedThisMonth),
+        price > 0 ? money.format(price * p.printedThisMonth) : "Enter a positive rate"]),
+      "No pages printed this month.");
+  }
+  rate.oninput = update;
+  update();
+}
+
 function renderPrinterAnalytics({ printers, assigned, printedPages }) {
+  renderPrinterCosts(printers);
   metrics("printer-metrics", [
     ["Registered printers", printers.length], ["Printers assigned to departments", assigned],
     ["Registered agents", dashboard.agents.length],
   ]);
   const manage = dashboard.role === "admin" && hasGrant(dashboard, "printers.manage") && hasGrant(dashboard, "agents.manage");
-  table("printer-analytics", ["Name", "Status", ...(manage ? ["Actions"] : []), "Printer ID", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages"],
-    printers.map((p) => [p.name, printerBadge(p), ...(manage ? [printerActions(p)] : []), p.id, p.location, p.windowsQueue, p.hosts, p.registeredAgents,
-      printedPages ? Math.round(Number(p.pages) / printedPages * 100) + "%" : null]), "No printer queues are registered.");
+  table("printer-analytics", ["Name", "Status", "Printer ID", "Site and department", "Windows Queue", "Host PCs", "Registered Agents", "Share of printed pages", ...(manage ? ["Actions"] : [])],
+    printers.map((p) => [p.name, printerBadge(p), p.id, p.location, p.windowsQueue, p.hosts, p.registeredAgents,
+      printedPages ? Math.round(Number(p.pages) / printedPages * 100) + "%" : null,
+      ...(manage ? [printerActions(p)] : [])]), "No printer queues are registered.");
   const registered = printers.filter(p => {
     const bindings = adminData.discoveries?.filter(r => r.queueId === p.id);
     return !bindings?.length || bindings.some(r => ["approved", "disabled"].includes(r.status));

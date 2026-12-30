@@ -24,7 +24,6 @@ const dayFormat = new Intl.DateTimeFormat("sv-SE", {
   users: ["Users & Access", "Add employees from the workstation roster and assign roles."],
   roles: ["Roles & Access", "Configure permissions for the predefined roles."],
   requests: ["Approvals", "Review department requests for additional print quota."],
-  policies: ["Print Policies", "Set page limits for central print decisions."],
   audit: ["Audit Log", "Review recent administrative events."],
   reports: ["Reports & Audit", "Download reports and review administrative events."],
   settings: ["Settings", "Review directory, connection, and endpoint configuration."],
@@ -40,7 +39,6 @@ const managementPages = {
   roles: ["roles.view", "roles.assign", "permissions.manage"],
   departments: ["departments.manage", "departments.view"],
   "master-printers": ["printers.manage", "agents.manage", "agents.view"],
-  policies: ["policies.view", "policies.manage"],
   reports: ["audit.view", "audit.export", "reports.view_all"],
   settings: ["system.settings.manage"],
 };

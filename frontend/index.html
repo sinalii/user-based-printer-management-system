@@ -83,6 +83,7 @@
           </svg>
         </button>
       </div>
+      <nav id="manager-nav" aria-label="Department navigation" hidden></nav>
       <nav id="workspace-nav" aria-label="Workspace">
         <div class="nav-group">
           <h2 class="admin-only" hidden>Dashboards</h2>
@@ -94,7 +95,6 @@
           <a href="#users" data-page="users" data-icon="people">Users &amp; Access</a>
           <a href="#master-printers" data-page="master-printers" data-icon="printer">Printers</a>
           <a href="#quota" data-page="quota" data-icon="chart" class="admin-only" hidden>Budget Quota Allocation</a>
-          <a href="#policies" data-page="policies" data-icon="shield">Print Policies</a>
         </div>
         <div class="nav-group">
           <h2 class="admin-only" hidden>Requests &amp; Approvals</h2>
@@ -133,7 +133,6 @@
           </div>
           <div class="page-heading-actions">
             <a href="#overview" id="personal-usage-back" class="button-link" hidden>Back to Overview</a>
-            <a href="#my-usage" id="personal-usage-link" class="button-link" data-icon="chart" hidden>My Print Usage</a>
             <a href="/api/dashboard/reports/usage" id="overview-usage-export" class="button-link" data-icon="upload" download hidden>Export Printing Report</a>
             <button id="open-request" class="primary" data-icon="send" type="button" hidden>Request More Quota</button>
           </div>
@@ -141,7 +140,7 @@
         <p class="notice" id="status" role="status"></p>
         <div id="overview" data-panel>
           <section class="admin-hero admin-only" id="organisation-hero" hidden>
-            <div><h2 id="admin-greeting"></h2><p>Print activity, queue availability, and policy decisions</p></div>
+            <div><h2 id="admin-greeting"></h2><p>Print activity and queue availability</p></div>
             <span id="admin-queue-health"></span>
           </section>
           <section id="manager-hero" class="admin-hero" data-icon="printer" hidden>
@@ -197,7 +196,7 @@
               <div id="quota-meter" class="meter"></div>
             </section>
             <section class="card" id="printers-panel" hidden>
-              <div class="section-heading"><h2 id="printer-panel-title" data-icon="printer">Department printers</h2><span id="manager-printer-count" class="secondary" hidden></span></div>
+              <div class="section-heading"><h2 id="printer-panel-title" data-icon="printer">Department printers</h2></div>
               <div id="manager-printer-health"></div>
               <div class="table" id="printers"></div>
             </section>
@@ -283,7 +282,14 @@
         <section class="card" id="activity" data-panel hidden>
           <div class="section-heading">
             <div><h2 id="print-activity-title" data-icon="file">Recent print jobs</h2><p id="manager-jobs-count" class="secondary" hidden></p></div>
-            <label>Search jobs<input id="job-search" type="search" placeholder="Employee, printer, or job ID"></label>
+            <form id="job-search-form" role="search" aria-label="Print jobs">
+              <input id="job-search" type="search" aria-label="Search jobs" placeholder="Search by employee, printer or job ID">
+              <button type="submit" class="primary" aria-label="Search jobs" title="Search jobs">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                </svg>
+              </button>
+            </form>
             <label class="admin-only" hidden>Department<select id="job-department"><option value="">All departments</option></select></label>
             <label class="admin-only" hidden>Printer<select id="job-printer" disabled><option value="">Choose a department first</option></select></label>
             <label>Decision<select id="job-decision"><option value="">All statuses</option><option id="job-observed" value="observed" hidden>Observed</option><option value="allow">Allowed</option><option value="block">Blocked</option><option value="hold">Held</option></select></label>
@@ -294,7 +300,7 @@
         </section>
         <div id="requests" data-panel hidden>
           <div id="approval-metrics" class="metrics admin-only" hidden></div>
-          <section class="card"><div class="section-heading"><h2 id="quota-requests-title">Quota Approval Queue</h2><label class="admin-only" hidden>Status<select id="request-filter"><option value="">All requests</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label></div><div class="table" id="requests-table"></div></section>
+          <section class="card"><div class="section-heading"><h2 id="quota-requests-title">Quota Approval Queue</h2><label class="admin-only" hidden>Status<select id="request-filter"><option value="pending" selected>Pending</option><option value="">All requests</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label></div><div class="table" id="requests-table"></div></section>
           <section class="card admin-only" hidden><h2>Employee and Manager Access Requests</h2><div class="table" id="account-requests"></div></section>
           <section class="card admin-only" hidden><h2>Approved Managers</h2><div class="table" id="approved-managers"></div></section>
           <section class="card admin-only" hidden><h2>Held Print Jobs</h2><div class="table" id="held-jobs"></div></section>
@@ -315,25 +321,34 @@
               <button id="portal-user-cancel" type="button" hidden>Cancel edit</button>
             </form>
           </section>
-          <section class="card"><div class="section-heading"><h2>User Directory &amp; Privileges</h2><label>Find users<input id="portal-user-search" type="search"></label><label>Role<select id="portal-role-filter"><option value="">All roles</option></select></label></div><div class="table" id="portal-users"></div></section>
+          <section class="card">
+            <div class="section-heading">
+              <h2>User Directory &amp; Privileges</h2>
+              <div class="directory-filters">
+                <label>Role<select id="portal-role-filter"><option value="">All roles</option></select></label>
+                <div class="directory-search">
+                  <input id="portal-user-search" type="search" aria-label="Find users" placeholder="Find users" hidden>
+                  <button id="portal-search-toggle" type="button" aria-label="Find users" title="Find users"
+                    aria-controls="portal-user-search" aria-expanded="false">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                      <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="table" id="portal-users"></div>
+          </section>
         </div>
         <div id="roles" data-panel hidden>
           <section class="card role-permissions-card">
-            <h2 id="role-permission-heading">Configure Role Permissions</h2>
-            <p class="secondary">Click a circle to turn a permission on or off, then save that role. Administrator permissions are locked.</p>
+            <div class="section-heading">
+              <h2 id="role-permission-heading">Configure Role Permissions</h2>
+              <button id="save-role-permissions" class="primary" type="button" hidden disabled>Save changes</button>
+            </div>
+            <p class="secondary">Click a circle to turn a permission on or off, then save all changes together. Administrator permissions are locked.</p>
             <div class="table role-permissions-table" id="role-permission-table" role="region" aria-labelledby="role-permission-heading"></div>
           </section>
-        </div>
-        <div id="policies" data-panel hidden>
-          <section class="card"><h2>Create a page-limit policy</h2>
-            <form id="policy-form" class="inline-form">
-              <label>Policy name<input name="name" required maxlength="120"></label>
-              <label>Maximum pages per job<input name="maxPages" required type="number" min="1" max="2147483647"></label>
-              <label>Over-limit decision<select name="decision"><option value="block">Block</option><option value="hold">Hold for review</option></select></label>
-              <button class="primary">Create policy</button>
-            </form>
-          </section>
-          <section class="card"><h2>Print policies</h2><div class="table" id="print-policies"></div></section>
         </div>
         <div id="reports" data-panel hidden>
           <div class="metrics" id="report-metrics"></div>
@@ -387,6 +402,14 @@
         </div>
         <div id="master-printers" data-panel hidden>
           <div id="printer-metrics" class="metrics"></div>
+          <section class="card" id="printer-costs" hidden>
+            <div class="section-heading">
+              <h2>Top 5 printers by estimated cost</h2>
+              <label>Cost per page (LKR)<input id="page-rate" type="number" min="0" step="any" placeholder="Enter rate"></label>
+            </div>
+            <p>Month to date. Estimates use the same rate for every printer, so the busiest printers rank highest.</p>
+            <div class="table" id="cost-ranking"></div>
+          </section>
           <section class="card" id="discovery-controls">
             <div class="section-heading"><h2>Printer management</h2>
               <a id="download-agent" href="/api/dashboard/admin/installer" download>Download Windows agent</a>
@@ -454,6 +477,10 @@
       <button type="button" id="notifications-read-all" hidden>Mark all as read</button>
     </div>
     <p class="secondary">Current alerts and the last 30 days of history</p>
+    <div id="notification-insights" hidden>
+      <button type="button" id="jump-insights">Actionable insights &darr;</button>
+      <span id="insight-summary"></span>
+    </div>
     <p id="notification-status" class="notice" role="status"></p><ul id="notification-data"></ul>
     <form method="dialog"><button>Close</button></form>
   </dialog>

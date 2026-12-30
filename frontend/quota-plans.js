@@ -95,7 +95,8 @@ function createQuotaEditor() {
       ["Allocated", number.format(active.reduce((sum, q) => sum + q.allocated, 0)), "Pages across active plans"],
       ["Used", number.format(active.reduce((sum, q) => sum + q.used, 0)), "Pages recorded across active plans", "chart", null, exceedsMonthly],
     ]);
-    table("quota-plans", ["Department", "Plan", "Period", "Start Date", "End Date", "Quota Usage", "Status", "Action"],
+    const columns = ["Department", "Plan", "Period", "Start Date", "End Date", "Quota Usage", "Status", "Action"];
+    table("quota-plans", columns,
       quotas.map((q) => {
         const type = q.periodType;
         const [status, tone] = quotaStatus(q, today);
@@ -117,6 +118,9 @@ function createQuotaEditor() {
           quotaUsageBar(q, q.department + " " + type + " quota"),
           badge(tone, status), button];
       }), "No quota plans in this view.");
+    for (const cell of $("quota-plans").querySelectorAll("tbody td")) {
+      cell.dataset.label = columns[cell.cellIndex];
+    }
   }
 
   filter.addEventListener("change", renderQuotaPlans);

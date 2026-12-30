@@ -15,9 +15,9 @@ function createPrintActivity() {
   let employeeHistoryTimer;
   let personalUsageSequence = 0;
 
-  function renderJobs() {
+  function renderJobs(event) {
     if (dashboard.role !== "manager" && hasGrant(dashboard, "printjobs.view_all")) {
-      adminJobs.reset(portalConfig.searchDelayMs);
+      adminJobs.reset(event?.type === "submit" ? 0 : portalConfig.searchDelayMs);
       return;
     }
     const term = $("job-search").value.trim().toLowerCase();
@@ -167,6 +167,10 @@ function createPrintActivity() {
     $("employee-history-decision").value = "";
   }
 
+  $("job-search-form").addEventListener("submit", event => {
+    event.preventDefault();
+    renderJobs(event);
+  });
   $("job-search").addEventListener("input", renderJobs);
   $("job-decision").addEventListener("change", renderJobs);
   $("employee-history-toggle").addEventListener("click", () => {

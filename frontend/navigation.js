@@ -34,6 +34,36 @@ function workspacePages({ admin, employee, canRequest }) {
   return { pages, showSharedActivity };
 }
 
+function renderManagerNavigation(context) {
+  const { pages } = workspacePages(context);
+  const nav = $("manager-nav");
+  nav.replaceChildren();
+  function addLink(id, icon, label) {
+    const link = element("a", label);
+    link.href = "#" + id;
+    link.dataset.icon = icon;
+    if (id === "overview") link.addEventListener("click", () => window.scrollTo(0, 0));
+    nav.append(link);
+  }
+  addLink("overview", "home", pages.overview[0]);
+  for (const [id, icon] of [
+    ["printers-panel", "printer"], ["quota-summary", "chart"], ["contribution-panel", "people"],
+    ["activity", "file"], ["requests", "send"], ["overview-agents-panel", "settings"],
+    ["quota-history", "chart"], ["manager-request-panel", "check"],
+  ]) {
+    const section = $(id);
+    if (section.hasAttribute("data-panel") ? !Object.hasOwn(pages, id) : section.hidden) continue;
+    addLink(id, icon, section.querySelector("h2").textContent);
+  }
+  for (const id of Object.keys(managementPages)) {
+    if (!Object.hasOwn(pages, id) || id === "quota-create") continue;
+    if (id === "departments" && !hasGrant(dashboard, "departments.manage")) continue;
+    const icon = $("workspace-nav").querySelector('[data-page="' + id + '"]')?.dataset.icon;
+    addLink(id, icon || "file", pages[id][0]);
+  }
+  if (pages["my-usage"]) addLink("my-usage", "file", pages["my-usage"][0]);
+}
+
 function showPanels({ personalPage, pages, page, singlePage }) {
   document.querySelectorAll("[data-panel]").forEach((node) => {
     if (personalPage || node.id === "my-usage") {
@@ -66,6 +96,10 @@ function route() {
     singlePage ? "overview" : Object.hasOwn(pages, hash) ? hash : "overview";
   text("heading", pages[page][0]);
   text("page-description", pages[page][1]);
+  if (page === "requests" && context.canApprove && $("requests").hidden) {
+    $("request-filter").value = "pending";
+    renderQuotaRequests();
+  }
   showPanels({ personalPage, pages, page, singlePage });
   if (page === "requests" && context.canReviewAccounts) refreshAccountRequests();
   quotaEditor.monitor(page === "quota");
@@ -75,7 +109,15 @@ function route() {
   overviewDashboard.monitor(reviewJobs && !$("overview-dashboard").hidden);
   if (page === "departments") adminJobs.renderDepartment();
   if (hasGrant(dashboard, "printjobs.view_all") && !$("activity").hidden) adminJobs.render();
-  if (personalPage !== wasPersonalPage) window.scrollTo(0, 0);
+  if (manager) {
+    const nav = $("manager-nav");
+    const current = Array.from(nav.children).find(link => link.hash === location.hash) || nav.firstElementChild;
+    nav.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    current.setAttribute("aria-current", "page");
+    if (hash === "overview" || personalPage) window.scrollTo(0, 0);
+    else if (current.hash === location.hash && hash) $(hash).scrollIntoView({ block: "start" });
+    else if (wasPersonalPage) window.scrollTo(0, 0);
+  } else if (personalPage !== wasPersonalPage) window.scrollTo(0, 0);
   else if (singlePage && page === "overview" && hash !== "overview" && Object.hasOwn(pages, hash) && !$(hash).hidden)
     $(hash).scrollIntoView({ block: "start" });
   document.querySelectorAll("[data-page]").forEach((link) => {
@@ -84,7 +126,6 @@ function route() {
   });
   $("open-request").hidden = admin || !canRequest || !["overview", "requests"].includes(page);
   $("overview-usage-export").hidden = !singlePage || page !== "overview" || !canExportUsage(dashboard);
-  $("personal-usage-link").hidden = dashboard.role === "admin" || !hasPersonalPage(dashboard) || page !== "overview";
   $("personal-usage-back").hidden = !personalPage;
   if (personalPage) printActivity.showPersonalPage(wasPersonalPage);
   else if (wasPersonalPage) printActivity.cancel();

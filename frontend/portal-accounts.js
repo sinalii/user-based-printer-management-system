@@ -97,6 +97,21 @@ function createPortalAccounts() {
     $("issued-temporary-password").select();
   }
 
+  function accountIconButton(account, action) {
+    const editing = action === "edit";
+    const label = editing ? "Edit access" : "Deactivate";
+    const button = element("button", "", "account-icon " + action);
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label + " for " + account.username);
+    button.innerHTML = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      ${editing ? '<path d="M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>'
+        : '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>'}
+    </svg>`;
+    return button;
+  }
+
   function portalUserActions(account, edit) {
     const actions = element("div", "", "actions");
     const protectedAccount = account.role === "admin" && dashboard.role !== "admin";
@@ -115,8 +130,7 @@ function createPortalAccounts() {
     }
     if (hasGrant(dashboard, "users.deactivate") && !protectedAccount && account.workEmail &&
         account.accountEnabled && !account.isSignupPending && account.username !== dashboard.username) {
-      const deactivate = element("button", "Deactivate");
-      deactivate.type = "button";
+      const deactivate = accountIconButton(account, "deactivate");
       deactivate.addEventListener("click", () => run(async () => {
         await request(adminPath("/users/" + account.id + "/deactivate"), { method: "PATCH" });
         await load();
@@ -126,7 +140,7 @@ function createPortalAccounts() {
     }
     if (dashboard.role === "admin" && canEdit && !protectedAccount && account.accountEnabled && account.rosterActive &&
         !account.isSignupPending && account.username !== dashboard.username &&
-        (account.role === "employee" || (["manager", "admin"].includes(account.role) && account.needsTemporaryPassword))) {
+        ["manager", "admin"].includes(account.role) && account.needsTemporaryPassword) {
       const issue = element("button", "Issue temporary password");
       issue.type = "button";
       issue.addEventListener("click", () => run(async () => {
@@ -170,8 +184,7 @@ function createPortalAccounts() {
       accessData.accounts.filter((account) => (!roleFilter || account.roleId === Number(roleFilter)) &&
         [account.id, account.displayName, account.username, account.email, account.department].some((value) => String(value ?? "").toLowerCase().includes(term))
       ).map((account) => {
-        const edit = element("button", "Edit access");
-        edit.type = "button";
+        const edit = accountIconButton(account, "edit");
         edit.disabled = !account.workEmail || Boolean(account.isSignupPending) || account.username === dashboard.username;
         edit.addEventListener("click", () => {
           editingPortalUser = account;
@@ -195,6 +208,25 @@ function createPortalAccounts() {
     renderRoleMatrix();
   }
 
+  const searchToggle = $("portal-search-toggle");
+  function setSearchOpen(open) {
+    search.hidden = !open;
+    searchToggle.setAttribute("aria-expanded", String(open));
+    searchToggle.title = open ? "Clear and close search" : "Find users";
+    searchToggle.setAttribute("aria-label", searchToggle.title);
+    if (!open && search.value) {
+      search.value = "";
+      renderPortalAccounts();
+    }
+    (open ? search : searchToggle).focus();
+  }
+  searchToggle.addEventListener("click", () => setSearchOpen(search.hidden));
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setSearchOpen(false);
+    }
+  });
   search.addEventListener("input", renderPortalAccounts);
   roleSelect.addEventListener("change", renderPortalAccounts);
   issued.addEventListener("input", () => {
@@ -248,7 +280,7 @@ function createPortalAccounts() {
       const user = target.username + " (" + target.workEmail + ")";
       if (grant && !body.accountEnabled) throw new Error("Keep the account active to grant administrator access.");
       const question = grant
-        ? "Grant administrator access to " + user + "?\n\nThis replaces their current role and gives them control over users, budgets, policies and settings across all departments."
+        ? "Grant administrator access to " + user + "?\n\nThis replaces their current role and gives them control over users, budgets and settings across all departments."
         : "Revoke administrator access for " + user + " and change their role to " + selected.name + "?";
       if (!confirm(question + "\n\nThe user will be signed out of all sessions and receive a new temporary password from you.")) return;
       body.adminChange = grant ? "grant" : "revoke";

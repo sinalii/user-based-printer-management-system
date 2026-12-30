@@ -7,7 +7,6 @@ function renderAdmin() {
   adminJobs.refreshFilters();
   quotaEditor.render();
   renderApprovedManagers(adminData.managers);
-  renderPrintPolicies(adminData.policies);
   renderSystemSummary(adminData);
   renderDepartments(adminData.departments);
 }
@@ -133,12 +132,6 @@ function renderApprovedManagers(managers) {
       manager.accountEnabled ? "Enabled" : "Disabled",
       manager.directoryActive === null ? "Unlinked" : manager.directoryActive ? "Active" : "No matched assignment",
       manager.directoryActive === null ? editManager(manager) : portalUserLink()]), "No managers have been approved.");
-}
-
-function renderPrintPolicies(policies) {
-  table("print-policies", ["Policy", "Maximum pages", "Over-limit decision", "Status", "Action"],
-    policies.map((policy) => [policy.name, policy.maxPages, badge(policy.decision),
-      policy.enabled ? "Enabled" : "Disabled", hasGrant(dashboard, "policies.manage") ? togglePolicy(policy) : null]), "No print policies have been configured.");
 }
 
 function renderSystemSummary({ audit, settings, computers }) {

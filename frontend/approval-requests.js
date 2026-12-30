@@ -62,17 +62,19 @@ function renderRequestPeriods() {
 
 function renderQuotaRequests() {
   if (!dashboard) return;
-  const { role, requests, permissions } = dashboard;
+  const { requests, permissions } = dashboard;
   const canApproveQuotas = permissions.includes("quotas.approve");
   const filter = canApproveQuotas ? $("request-filter").value : "";
   const requestHeadings = ["Request", "Department", "Requested by", "Period", "Extra pages", "Reason", "Submitted (SLT)", "Status"];
-  if (canApproveQuotas) requestHeadings.push("Review");
-  table("requests-table", requestHeadings, requests.filter((item) => !filter || item.status === filter).map((item) => {
+  const visible = requests.filter(item => !filter || item.status === filter);
+  const showReview = canApproveQuotas && visible.some(item => item.status === "pending");
+  if (showReview) requestHeadings.push("Review");
+  table("requests-table", requestHeadings, visible.map((item) => {
     const row = [item.id, item.department, item.username, quotaPeriodLabel(item.period), number.format(item.pages),
       item.reason, displayDate(item.createdAt), badge(item.status)];
-    if (canApproveQuotas) row.push(reviewButtons(item));
+    if (showReview) row.push(reviewButtons(item));
     return row;
-  }), "No quota increase requests have been submitted.");
+  }), filter ? "No " + filter + " quota requests." : "No quota increase requests have been submitted.");
 }
 
 function renderRequests(canReviewAccounts) {

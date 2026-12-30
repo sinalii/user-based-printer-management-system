@@ -1,14 +1,16 @@
 function renderWorkspaceHeader({ manager, employee }) {
   const { username, role } = dashboard;
   const workspace = $("workspace");
-  $("sidebar-toggle").hidden = role !== "admin";
+  $("sidebar-toggle").hidden = employee;
+  $("sidebar-toggle").setAttribute("aria-controls", manager ? "manager-nav" : "workspace-nav");
+  $("manager-nav").hidden = !manager;
+  $("workspace-nav").hidden = manager;
   workspace.classList.toggle("manager-workspace", manager);
   workspace.classList.toggle("employee-workspace", employee);
   workspace.classList.toggle("single-page-workspace", manager || employee);
   $("manager-hero").hidden = !manager;
   $("employee-hero").hidden = !employee;
   if (employee) text("employee-greeting", "Welcome, " + (dashboard.displayName || username) + ".");
-  $("manager-printer-count").hidden = !manager;
   $("manager-quota-context").hidden = !manager;
   $("manager-jobs-count").hidden = !(manager);
   text("quota-summary-title", employee ? "Department Quota Summary" : manager ? "Department Print Quota" : "Active Department Quotas");
@@ -23,7 +25,7 @@ function renderWorkspaceHeader({ manager, employee }) {
 function renderNavigation({ admin, manager, employee, canRequest, canApprove, canReviewAccounts }) {
   $("approvals-nav").hidden = !canRequest && !canApprove && !canReviewAccounts;
   $("usage-export").hidden = admin || manager || employee || !canExportUsage(dashboard);
-  const profileContainer = document.querySelector(admin ? ".sidebar" : ".page-heading-actions");
+  const profileContainer = document.querySelector(admin || manager ? ".sidebar" : ".page-heading-actions");
   const profile = $("open-profile");
   if (profile.parentElement !== profileContainer) profileContainer.append(profile);
   text("overview-nav", admin ? "Dashboard" : "Overview");
@@ -67,7 +69,6 @@ function renderPanelAccess({ admin, manager, canApprove, canReviewAccounts, canS
   $("held-jobs").closest("section").hidden = !canSeeAllJobs;
   $("discovery-controls").hidden = !(dashboard.role === "admin" && hasGrant(dashboard, "printers.manage") && hasGrant(dashboard, "agents.manage"));
   $("department-form").closest("section").hidden = !hasGrant(dashboard, "departments.manage");
-  $("policy-form").closest("section").hidden = !hasGrant(dashboard, "policies.manage");
   $("audit-events").closest("section").hidden = !hasGrant(dashboard, "audit.view");
   $("agent-table").closest("section").hidden = !hasGrant(dashboard, "agents.view");
   $("observations").closest("section").hidden = !admin || !hasGrant(dashboard, "agents.view");
@@ -104,7 +105,7 @@ function renderAgents({ admin }) {
   if (hasGrant(dashboard, "agents.view")) {
     table("agent-table", ["Agent", "Computer", "Printer", "Status", "Configuration", "Last seen (SLT)"],
       agents.map((agent) => [agent.id, agent.computerName, agent.printer, status(agent),
-        agentConfigurationStatus(agent), displayDate(agent.lastSeen)]),
+        agentConfigurationStatus(agent), lastSeenCell(agent.lastSeen)]),
       "No agents are registered.");
   }
 }
@@ -143,18 +144,61 @@ function monitorActiveQueue(active) {
   refreshQueue();
 }
 
-function departmentContribution(printedPages, allocated) {
-  const pages = number.format(BigInt(printedPages));
-  if (!(allocated > 0)) return pages + " pages · Quota unavailable";
-  const comparison = element("div", "", "manager-comparison");
-  const bar = element("progress", "");
-  bar.setAttribute("aria-hidden", "true");
-  bar.max = Number(allocated);
-  bar.value = Math.min(Number(printedPages), bar.max);
-  const percent = 100 * Number(printedPages) / bar.max;
-  const share = percent > 0 && percent < 0.01 ? "<0.01%" : number.format(Number(percent.toFixed(2))) + "%";
-  comparison.append(bar, pages + " / " + number.format(allocated) + " (" + share + ")");
-  return comparison;
+function contributionChart(users, plan) {
+  const quota = Number(plan?.allocated) || 0;
+  const peak = Math.max(1, quota, ...users.map(user => Number(user.printedPages)));
+  const chart = element("section", "", "contribution-chart");
+  const department = users[0].department || plan?.department || "Unassigned";
+  const limit = plan ? "Department quota: " + number.format(quota) + " pages" : "No active monthly quota";
+  chart.append(element("h3", department), element("p", limit, "secondary"));
+  if (overMonthlyQuota(plan)) chart.append(element("p", monthlyWarning(plan), "above-monthly"));
+
+  const graph = element("div", "", "contribution-graph");
+  const axis = element("div", "", "contribution-axis");
+  const plot = element("div", "", "contribution-plot");
+  const grid = element("div", "", "contribution-grid");
+  axis.style.width = (number.format(peak).length + 2) + "ch";
+  plot.style.setProperty("--columns-width", users.length * 9 + "rem");
+  const divisions = Math.min(4, peak);
+  for (let i = 0; i <= divisions; i++) {
+    const value = Math.round(peak * i / divisions);
+    const tick = element("span", number.format(value));
+    const line = element("span", "");
+    tick.style.bottom = line.style.bottom = 100 * value / peak + "%";
+    axis.append(tick);
+    grid.append(line);
+  }
+  if (quota > 0) {
+    const marker = element("span", "", "quota-line");
+    marker.style.bottom = 100 * quota / peak + "%";
+    grid.append(marker);
+  }
+  plot.append(grid);
+  for (const user of users) {
+    const pages = Number(user.printedPages);
+    const column = element("button", "", "contribution-user");
+    column.type = "button";
+    column.setAttribute("aria-haspopup", "dialog");
+    column.addEventListener("click", () => employeeActivity.showContribution(user));
+    const track = element("span", "", "contribution-track");
+    const bar = element("span", "", "contribution-bar");
+    bar.style.height = 100 * pages / peak + "%";
+    if (pages > 0) bar.style.minHeight = "2px";
+    bar.append(element("strong", number.format(pages) + (pages === 1 ? " page" : " pages")));
+    track.append(bar);
+    column.append(track, element("span", user.employee || user.username || "Unknown user"));
+    if (quota > 0) {
+      const percent = 100 * pages / quota;
+      const share = percent > 0 && percent < 0.01 ? "<0.01" : number.format(Number(percent.toFixed(2)));
+      column.append(element("small", share + "% of quota"));
+    }
+    column.append(element("small", number.format(user.jobs) + (Number(user.jobs) === 1 ? " job" : " jobs") +
+      " · " + number.format(user.blockedJobs ?? 0) + " blocked"));
+    plot.append(column);
+  }
+  graph.append(axis, plot);
+  chart.append(graph);
+  return chart;
 }
 
 function renderQuotaSummary({ admin, manager }) {
@@ -174,24 +218,32 @@ function renderQuotaSummary({ admin, manager }) {
   const monthlyLimits = new Map(quotas
     .filter(q => q.period === today.slice(0, 7) && quotaPlanActive(q, today))
     .map(q => [q.departmentId, q]));
+  if (manager) {
+    const groups = new Map();
+    for (const user of contributions) {
+      if (!groups.has(user.departmentId)) groups.set(user.departmentId, []);
+      groups.get(user.departmentId).push(user);
+    }
+    const charts = Array.from(groups, ([id, users]) => contributionChart(users, monthlyLimits.get(id)));
+    $("print-contributions").replaceChildren(...(charts.length ? charts :
+      [element("p", "No print jobs recorded this month.", "empty")]));
+    return;
+  }
   const rows = contributions.map(item => {
     const employee = element("button", item.employee, "employee-log-link");
     employee.type = "button";
     employee.setAttribute("aria-haspopup", "dialog");
     employee.addEventListener("click", () => employeeActivity.showContribution(item));
     const plan = monthlyLimits.get(item.departmentId);
-    let pages = manager
-      ? departmentContribution(item.printedPages, plan?.allocated)
-      : number.format(BigInt(item.printedPages));
+    const pages = element("span", number.format(BigInt(item.printedPages)));
     if (overMonthlyQuota(plan)) {
-      if (typeof pages === "string") pages = element("span", pages);
       pages.classList.add("above-monthly");
       pages.title = "Department usage is " + monthlyWarning(plan);
     }
-    return [item.department, employee, number.format(item.jobs), pages, number.format((manager ? item.blockedJobs : item.unconfirmedJobs) ?? 0)];
+    return [item.department, employee, number.format(item.jobs), pages, number.format(item.unconfirmedJobs ?? 0)];
   });
   table("print-contributions", ["Department", "Employee", "Jobs",
-    manager ? "Printed pages / department quota" : "Printed pages", manager ? "Blocked jobs" : "Unconfirmed jobs"],
+    "Printed pages", "Unconfirmed jobs"],
     rows, "No print jobs recorded this month.");
   for (const row of $("print-contributions").querySelectorAll("tbody tr")) {
     row.addEventListener("click", event => {
@@ -221,7 +273,7 @@ function renderDepartmentOverview({ manager }) {
     }
     const states = Object.entries(printerStatuses).filter(([key]) => counts[key])
       .map(([key, [label, color]]) => [label, counts[key], color]);
-    health.append(managerRing(number.format(counts.available ?? 0), "Available", states));
+    health.append(managerRing(number.format(counts.available ?? 0), "Available", states, states.length > 1));
   }
   renderActivePlans(activeQuotas, manager);
   const showVolume = hasGrant(dashboard, "printjobs.view_department", "printjobs.view_all", "reports.view_department", "reports.view_all");
@@ -233,7 +285,6 @@ function renderManagerMetrics(departmentName, activeQuotas, today, printers) {
   text("manager-department-name", departmentName ?? "Your Department");
   const monthly = activeQuotas.find((quota) => quota.departmentId === dashboard.managedDepartmentId && quota.period === today.slice(0, 7));
   const printerCount = number.format(printers.length);
-  text("manager-printer-count", printerCount + " assigned " + (printers.length === 1 ? "printer" : "printers"));
   metrics("metrics", [
     ...(hasGrant(dashboard, "printers.view") ? [["Department Printers", printerCount, "Assigned to your department", "printer"]] : []),
     ["Monthly Print Quota", monthly ? number.format(monthly.allocated) : "No active plan", "Shared across department printers", "check"],
@@ -305,7 +356,7 @@ function renderEmployeeOverview() {
   $("employee-charts").replaceChildren(...cards);
 }
 
-function managerRing(value, caption, entries) {
+function managerRing(value, caption, entries, showCounts = true) {
   const chart = element("div", "", "manager-chart");
   const ring = element("div", "", "dashboard-ring");
   drawDashboardRing(ring, value, caption, entries.map(([, count, color]) => [color, count]));
@@ -313,7 +364,7 @@ function managerRing(value, caption, entries) {
   for (const [label, count, color] of entries) {
     const item = element("li", label);
     item.style.setProperty("--legend-color", color);
-    item.append(element("strong", number.format(count)));
+    if (showCounts) item.append(element("strong", number.format(count)));
     legend.append(item);
   }
   chart.append(ring, legend);

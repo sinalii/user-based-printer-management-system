@@ -25,6 +25,7 @@ function renderDashboard() {
   if (adminData) renderAdmin();
   if (accessData) portalAccounts.render();
   if (!context.admin) renderDepartmentOverview(context);
+  if (context.manager) renderManagerNavigation(context);
   printActivity.render();
 }
 

@@ -43,16 +43,17 @@ function createNotifications() {
     }
   }
 
-  function openNotification({ target, id, active }) {
+  function openNotification({ target, id }) {
     const [page, section] = destination(target);
     $("notifications").close();
-    if (target === "quota-approvals" || target === "request") {
-      $("request-filter").value = active && target === "quota-approvals" ? "pending" : "";
-      renderQuotaRequests();
-    }
     // Run the router even when the user is already on this page.
     if (location.hash !== "#" + page) history.pushState(null, "", "#" + page);
     route();
+    if (target === "quota-approvals" || target === "request") {
+      const item = target === "request" ? dashboard.requests.find(request => String(request.id) === String(id)) : null;
+      $("request-filter").value = item?.status ?? "pending";
+      renderQuotaRequests();
+    }
     if (target === "printer-approvals" || target === "printer") {
       selectPrinterTab(target === "printer" ? "registered" : "pending");
       load();
@@ -159,6 +160,21 @@ function createNotifications() {
   }
 
   $("notifications-button").addEventListener("click", () => {
+    const host = $("overview-dashboard");
+    const insights = !host.hidden ? host.shadowRoot?.getElementById("insights")
+      : !$("organisation-analytics").hidden ? $("organisation-insights") : null;
+    $("notification-insights").hidden = !insights;
+    if (insights) {
+      const summary = insights.querySelector(".insight span, p, li strong, li");
+      text("insight-summary", summary?.firstChild?.textContent ?? "");
+      $("jump-insights").onclick = () => {
+        $("notifications").close();
+        if (location.hash !== "#overview") history.pushState(null, "", "#overview");
+        route();
+        insights.focus({ preventScroll: true });
+        insights.scrollIntoView({ block: "center" });
+      };
+    }
     $("notifications").showModal();
     markRead(items.slice());
     refreshNotifications();

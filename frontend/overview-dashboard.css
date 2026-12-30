@@ -635,3 +635,26 @@ dialog .row {
     grid-column: 1/-1;
   }
 }
+
+h2 {
+  width: fit-content;
+  padding: .32em .62em;
+  border-inline-start: 4px solid #2968bf;
+  border-radius: 4px 12px 12px 4px;
+  background: #eaf2ff;
+  color: #163d70;
+}
+.siteButtons button {
+  color: var(--site);
+  border-inline-start: 5px solid var(--site);
+  background: color-mix(in srgb, var(--site) 8%, white);
+}
+.siteButtons button[aria-pressed="true"] {
+  background: var(--site);
+  border-color: var(--site);
+  color: white;
+}
+.ranking.factory { max-height: none; }
+.factory strong { color: var(--site); }
+.factory .track span { background: var(--site); }
+#insights:focus { outline: 3px solid #2968bf; outline-offset: -3px; }
