@@ -1,5 +1,6 @@
 function adminForm(input, label, save) {
   const form = element("form", "", "admin-inline");
+  form.addEventListener("input", () => { form.dataset.editing = "true"; });
   const button = element("button", label);
   form.append(input, button);
   form.addEventListener("submit", (event) => {
@@ -133,7 +134,6 @@ function lastSeenCell(value) {
 }
 
 function renderDiscovery() {
-  text("download-agent", adminData.lanInstaller ? "Download LAN agent" : "Download Windows agent");
   const entries = adminData.discoveries ?? [];
   const pending = entries.filter(r => r.status === "pending");
   const rejected = entries.filter(r => ["rejected","revoked"].includes(r.status));

@@ -13,9 +13,34 @@ function confirmationDetail(summary) {
 }
 
 function printedPageLabel(job) {
-  if (job.decision === "block") return 0;
-  if (dashboard?.role === "employee") return job.printedPages ?? 0;
-  return job.printedPages ?? (dashboard?.role === "manager" ? "—" : "Unconfirmed");
+  return job.decision === "block" ? 0 : Number(job.printedPages ?? 0);
+}
+
+function printedPageReason(job) {
+  if (printedPageLabel(job) > 0) return "";
+  const reason = job.reason?.replaceAll("_", " ");
+  if (job.decision === "block" || job.decision === "hold") {
+    const action = job.decision === "block" ? "Blocked" : "Held";
+    return reason ? action + " (" + reason + ")" : action;
+  }
+  const flags = new Set((job.queueStatus || "").toLowerCase().split(/,\s*/));
+  const messages = [
+    ["paperout", "Out of paper"], ["blocked", "Blocked by the Windows print queue"],
+    ["offline", "Printer offline"], ["userintervention", "Printer needs attention"],
+    ["error", "Printer error"], ["paused", "Job paused"], ["deleted", "Job deleted"],
+    ["deleting", "Job being deleted"],
+  ].filter(([flag]) => flags.has(flag)).map(([, label]) => label);
+  if (messages.length) return "Last queue status: " + messages.join(", ");
+  return job.printedPages == null ? "Windows has not confirmed printing." : "Windows reported zero printed pages.";
+}
+
+function printedPageCell(job) {
+  const pages = printedPageLabel(job);
+  if (pages) return pages;
+  const value = element("span", "0", "printed-zero");
+  value.title = printedPageReason(job);
+  value.setAttribute("aria-label", "0 pages. " + value.title);
+  return value;
 }
 
 function jobDecisionBadge(job) {
@@ -25,13 +50,21 @@ function jobDecisionBadge(job) {
 }
 
 function renderDailyEmployees(container, groups, emptyMessage) {
+  const expanded = new Set(Array.from($(container).querySelectorAll(".daily-employee [aria-expanded=true]"),
+    button => button.dataset.employee));
   const rows = groups.map(({ entries }) => {
     const latest = entries[0];
     const toggle = element("button", latest.employeeName || latest.owner, "employee-log-link");
     toggle.type = "button";
+    toggle.dataset.employee = latest.employeeKey ?? latest.owner;
     toggle.setAttribute("aria-expanded", "false");
     const printed = entries.reduce((sum, job) => sum + Number(job.printedPages ?? 0), 0);
-    const row = [toggle, latest.owner, number.format(entries.length), number.format(printed)];
+    const pages = element("span", number.format(printed));
+    if (!printed) {
+      pages.className = "printed-zero";
+      pages.title = [...new Set(entries.map(printedPageReason))].join("\n");
+    }
+    const row = [toggle, latest.owner, number.format(entries.length), pages];
     row.push(number.format(entries.filter(job => job.decision === "block").length), displayDate(latest.createdAt));
     return row;
   });
@@ -56,9 +89,10 @@ function renderDailyEmployees(container, groups, emptyMessage) {
       cell.id = container + "-daily-" + index;
       toggle.setAttribute("aria-expanded", "true");
       table(cell.id, ["Time (SLT)", "Printer", "Document", "Requested pages", "Printed pages", "Decision", "Details"],
-        groups[index].entries.map(job => [displayDate(job.createdAt), job.printer, documentLabel(job), job.pages, printedPageLabel(job),
+        groups[index].entries.map(job => [displayDate(job.createdAt), job.printer, documentLabel(job), job.pages, printedPageCell(job),
           jobDecisionBadge(job), jobDetailsButton(job, { iconOnly: true })]));
     });
+    if (expanded.has(toggle.dataset.employee)) toggle.click();
   });
 }
 
@@ -78,9 +112,8 @@ function jobDetailsButton(job, { iconOnly = false } = {}) {
     table("job-detail-data", ["Field", "Value"], [
       ["Job ID", job.jobId], ["User ID", job.userId], ["Username", job.owner], ["Employee", job.employeeName],
       ["Department", job.departmentName], ["Printer", job.printer], ["Printer ID", job.queueId],
-      ["Submitting PC", job.sourceComputerName], ["Document", documentLabel(job)], ["Requested pages", job.pages], ["Printed pages", printedPageLabel(job)],
-      ["Decision", decisionLabel[job.decision] ?? job.decision], ["Reason", dashboard?.role === "manager" && job.decision === "observed" && job.printedPages == null
-        ? "Observed in Windows queue" : job.reason?.replaceAll("_", " ")],
+      ["Submitting PC", job.sourceComputerName], ["Document", documentLabel(job)], ["Requested pages", job.pages], ["Printed pages", printedPageCell(job)],
+      ["Decision", decisionLabel[job.decision] ?? job.decision], ["Reason", printedPageReason(job) || job.reason?.replaceAll("_", " ")],
       ["Recorded (SLT)", displayDate(job.createdAt)],
     ]);
     $("job-details").showModal();
@@ -121,7 +154,7 @@ function createAdminJobs() {
         if (current !== sequence || !canViewJobs()) return;
         table("jobs", ["User", "Department", "Printer", "Document", "Printed pages", "Decision", "Time (SLT)", "Details"],
           result.jobs.map((job) => [job.employeeName ?? job.owner, job.departmentName, job.printer, documentLabel(job),
-            printedPageLabel(job), jobDecisionBadge(job),
+            printedPageCell(job), jobDecisionBadge(job),
             displayDate(job.createdAt), jobDetailsButton(job, { iconOnly: true })]), emptyMessage);
         previous.disabled = offset === 0;
         next.disabled = !result.hasNext;
@@ -173,16 +206,18 @@ function createAdminJobs() {
   let departmentOffset = 0;
   let departmentSequence = 0;
 
-  async function renderDepartment() {
+  async function renderDepartment(background = false) {
     const current = ++departmentSequence;
     const panel = $("department-history");
     panel.hidden = !hasGrant(dashboard, "printjobs.view_all") || !selection.value;
     if (panel.hidden || $("departments").hidden) return;
-    back.disabled = forward.disabled = true;
-    $("department-pager").hidden = true;
-    text("department-history-date", "");
-    text("department-page", "");
-    text("department-jobs", "Loading print history…");
+    if (!background) {
+      back.disabled = forward.disabled = true;
+      $("department-pager").hidden = true;
+      text("department-history-date", "");
+      text("department-page", "");
+      text("department-jobs", "Loading print history…");
+    }
     const query = new URLSearchParams({ group: "employee", departmentId: selection.value, offset: departmentOffset });
     try {
       const result = await request(adminPath("/jobs?") + query);
@@ -199,7 +234,7 @@ function createAdminJobs() {
       back.disabled = departmentOffset === 0;
       forward.disabled = !result.hasNext;
     } catch (error) {
-      if (current === departmentSequence) text("department-jobs", error.message);
+      if (current === departmentSequence && !background) text("department-jobs", error.message);
     }
   }
 

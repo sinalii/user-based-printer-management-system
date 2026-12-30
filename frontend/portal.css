@@ -1,4 +1,5 @@
 @import url("metric-cards.css");
+@import url("weekly-usage.css");
 
 :root {
   color-scheme: light;
@@ -266,8 +267,15 @@ label span, .secondary { color: var(--muted); font-weight: 400; }
 .single-page-workspace .content { display: flex; flex-direction: column; width: 100%; max-width: none; }
 .single-page-workspace #overview { display: contents; }
 .manager-workspace #department-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.manager-workspace #department-overview-grid:has(> [hidden]) { grid-template-columns: minmax(0, 1fr); }
-.manager-workspace #printers-panel { order: -1; }
+.manager-workspace #department-overview-grid:has(> #printers-panel[hidden], > #quota-summary[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.manager-workspace #department-week { order: -1; }
+.manager-workspace #printers-panel { order: -2; }
+.manager-workspace #department-overview-grid:has(#department-week:not([hidden])) #quota-summary { grid-column: 1 / -1; }
+#department-week { display: flex; padding: 0; }
+#department-week .weekly { width: 100%; }
+#department-week .row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: 1.25rem; }
+#department-week small { color: var(--muted); }
+#department-week .weekly svg { margin-block: auto; padding-bottom: 1rem; }
 .manager-workspace #overview-extra { display: contents; }
 .manager-workspace #quota-history, .manager-workspace #overview-agents-panel { order: 3; }
 .contribution-chart { --plot-height: 14rem; font-variant-numeric: tabular-nums; }
@@ -930,3 +938,5 @@ dialog::backdrop { background: #102243a8; }
 #jump-insights { padding: .4rem .65rem; font-size: .85rem; }
 #page-rate { max-width: 12rem; }
 #printer-costs { margin-bottom: 1rem; }
+
+.printed-zero { cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; padding: .2rem; }

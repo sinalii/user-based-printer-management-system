@@ -26,7 +26,7 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
     INSERT INTO "PrinterQueue" VALUES ('q','Office',1);
     CREATE TABLE "PrintJob"("queueId" text,"jobId" text,owner text,pages int,"printedPages" int,
       "userId" int,"sourceComputerName" text,"documentName" text,"departmentId" int,
-      "departmentFallback" text,decision text,reason text,"createdAt" timestamptz,"submittedAt" timestamptz);
+      "departmentFallback" text,decision text,reason text,status text,"createdAt" timestamptz,"submittedAt" timestamptz);
     INSERT INTO "PrintJob" ("queueId","jobId",owner,pages,"printedPages","userId",decision,"createdAt")
       SELECT 'q',n::text,'alex',2,2,1,'allow',now()-n*interval '1 minute' FROM generate_series(1,101) n;
     INSERT INTO "PrintJob" ("queueId","jobId",owner,pages,"submittedAt")
@@ -71,6 +71,11 @@ test("employee activity groups by account, reorders on new jobs and pages exact 
     UPDATE "PrintJob" SET "createdAt"=now()-interval '1 day' WHERE "jobId"='1';
     UPDATE "PrintJob" SET "departmentId"=2 WHERE "jobId"='2';
   `);
+  const { weeklyPrintUsage } = require("../src/print-history");
+  const week = await weeklyPrintUsage(db, 1);
+  assert.deepEqual(week.rows.map(row => Number(row.pages)), [0, 0, 0, 0, 0, 2, 198]);
+  const otherWeek = await weeklyPrintUsage(db, 2);
+  assert.equal(Number(otherWeek.rows.at(-1).pages), 2);
   const daily = await read("/jobs", { group: "employee", period: "today", departmentId: "1" });
   assert.equal(daily.jobs.length, 1);
   assert.equal(daily.jobs[0].entries.length, 99);

@@ -8,7 +8,7 @@ const printDecisions = `(
          COALESCE(u."displayName", u."printUsername", j.owner) AS "employeeName",
          j."userId", j."sourceComputerName", j."documentName",
          j."departmentId", COALESCE(j."departmentFallback", d.name) AS "departmentName",
-         j.decision, j.reason, j."createdAt"
+         j.decision, j.reason, j."createdAt", j.status AS "queueStatus"
   FROM "PrintJob" j
   LEFT JOIN "User" u ON u.id=j."userId"
   LEFT JOIN "SiteDepartment" d ON d.id=j."departmentId"
@@ -19,7 +19,7 @@ const observations = (unconfirmed = false) => `(
   SELECT s."queueId", s."jobId", s.owner, s.pages, s."printedPages", u."displayName", u.id, s."sourceComputerName",
          s."documentName", d.id AS "departmentId", d.name, 'observed', CASE WHEN s."printedPages" IS NOT NULL THEN 'Printed according to Windows.'
            ELSE 'Observed in Windows queue. Completion unconfirmed.' END,
-         s."submittedAt" AS "createdAt"
+         s."submittedAt" AS "createdAt", s.status AS "queueStatus"
   FROM "PrintJob" s
   JOIN "PrinterQueue" q ON q.id = s."queueId"
   CROSS JOIN LATERAL (SELECT lower(btrim(s.owner)) AS account) key
@@ -38,6 +38,22 @@ const accountingHistory = `(
 // Hide expired jobs between cleanup runs.
 const printHistory = `(SELECT * FROM ${accountingHistory} history
   WHERE ${expiresAt('history."createdAt"')} > now())`;
+
+// A null department is reserved for the organization-wide admin chart.
+function weeklyPrintUsage(pool, departmentId) {
+  const today = "(now() AT TIME ZONE 'Asia/Colombo')::date";
+  const jobDay = "(j.\"createdAt\" AT TIME ZONE 'Asia/Colombo')::date";
+  return pool.query(`WITH volume AS (
+        SELECT ${jobDay} AS day, sum(j."printedPages") AS pages
+        FROM ${printHistory} j WHERE ${jobDay} BETWEEN ${today} - 6 AND ${today}
+          AND ($1::int IS NULL OR j."departmentId" = $1)
+        GROUP BY 1
+      )
+      SELECT to_char(${today} - days.ago, 'YYYY-MM-DD') AS day, COALESCE(volume.pages, 0) AS pages
+      FROM generate_series(6, 0, -1) AS days(ago)
+      LEFT JOIN volume ON volume.day = ${today} - days.ago
+      ORDER BY days.ago DESC`, [departmentId]);
+}
 
 // Quota counters are bigint. Preserve the numeric fields expected by the portal.
 const quotaUsage = `(
@@ -81,4 +97,4 @@ const employeeKey = `COALESCE('user:' || j."userId"::text, 'owner:' || lower(btr
 const unconfirmedJobs = `count(j."jobId") FILTER (WHERE j."printedPages" IS NULL
   AND (j.decision IS NULL OR j.decision IN ('allow', 'observed')))`;
 
-module.exports = { unconfirmedJobs, employeeKey, adminQuotaUsage, printDecisions, printHistory, accountingHistory, quotaUsage, normalAllowance, withMonthlyAllowance };
+module.exports = { weeklyPrintUsage, unconfirmedJobs, employeeKey, adminQuotaUsage, printDecisions, printHistory, accountingHistory, quotaUsage, normalAllowance, withMonthlyAllowance };

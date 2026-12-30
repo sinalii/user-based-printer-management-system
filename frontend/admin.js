@@ -39,7 +39,7 @@ function createEmployeeActivity() {
       offset = start;
       table("employee-log-jobs", ["Date & Time (SLT)", "Employee", "Printer", "Document", "Department", "Job pages", "Printed", "Decision", "Details"],
         result.jobs.map(job => [displayDate(job.createdAt), job.employeeName || job.owner, job.printer, documentLabel(job), job.departmentName,
-          job.pages, printedPageLabel(job), jobDecisionBadge(job), jobDetailsButton(job, { iconOnly: true })]),
+          job.pages, printedPageCell(job), jobDecisionBadge(job), jobDetailsButton(job, { iconOnly: true })]),
         "No jobs recorded for this period.");
       text("employee-log-page", "Page " + (1 + offset / portalConfig.adminPageSize));
       prev.disabled = !offset;
@@ -154,7 +154,7 @@ function updateDepartmentForm() {
   form.querySelector("button").disabled = disabled;
 }
 
-function renderDepartments(departments) {
+function renderDepartments(departments, background = false) {
   const site = $("department-form").elements.siteId;
   const previous = site.value;
   site.replaceChildren(new Option("Select a site", ""), ...(adminData.sites ?? []).map(({ id, name }) => new Option(name, id)));
@@ -168,5 +168,5 @@ function renderDepartments(departments) {
   const printer = $("printer-form").elements;
   printerSiteOptions(printer.siteId, printer.siteId.value);
   printerDepartmentOptions(printer.departmentId, printer.siteId, printer.departmentId.value);
-  renderDiscovery();
+  if (!background) renderDiscovery();
 }

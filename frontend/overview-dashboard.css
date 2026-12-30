@@ -1,4 +1,5 @@
 @import url("metric-cards.css");
+@import url("weekly-usage.css");
 
 * {
   box-sizing: border-box;
@@ -339,15 +340,8 @@ dialog .row {
 }
 .charts {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr);
-  gap: 1rem;
-}
-.charts .ranking li {
-  grid-template-columns: 190px 1fr auto;
-  gap: 9px;
-}
-.charts .ranking {
-  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
 }
 .ring {
   width: 204px;
@@ -388,16 +382,6 @@ dialog .row {
 .legend i {
   width: 8px;
   height: 8px;
-}
-@media (max-width: 1160px) {
-  .charts {
-    display: block;
-  }
-}
-@media (max-width: 650px) {
-  .charts .ranking li {
-    grid-template-columns: 1fr auto;
-  }
 }
 .insight {
   margin-top: 12px;
@@ -628,9 +612,7 @@ dialog .row {
   }
 }
 @container (max-width:580px) {
-  .charts .ranking li {
-    grid-template-columns: 1fr auto;
-  }
+  .weekly svg { font-size: 15px; }
   .ranking li > div:first-child {
     grid-column: 1/-1;
   }
@@ -658,3 +640,5 @@ h2 {
 .factory strong { color: var(--site); }
 .factory .track span { background: var(--site); }
 #insights:focus { outline: 3px solid #2968bf; outline-offset: -3px; }
+
+.printed-zero { cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; padding: .2rem; }

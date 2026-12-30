@@ -47,7 +47,7 @@ function renderManagerNavigation(context) {
   }
   addLink("overview", "home", pages.overview[0]);
   for (const [id, icon] of [
-    ["printers-panel", "printer"], ["quota-summary", "chart"], ["contribution-panel", "people"],
+    ["printers-panel", "printer"], ["department-week", "chart"], ["quota-summary", "chart"], ["contribution-panel", "people"],
     ["activity", "file"], ["requests", "send"], ["overview-agents-panel", "settings"],
     ["quota-history", "chart"], ["manager-request-panel", "check"],
   ]) {

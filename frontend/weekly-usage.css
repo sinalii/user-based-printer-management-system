@@ -1,0 +1,23 @@
+.weekly { display: flex; flex-direction: column; }
+.weekly svg {
+  display: block;
+  width: calc(100% - 1rem);
+  height: auto;
+  max-height: 265px;
+  margin: auto auto 1rem;
+  stroke: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: #415878;
+  font-size: 13px;
+  font-weight: 600;
+}
+.weekly path { stroke: #c1e3f8; stroke-width: 1; }
+.weekly polyline { fill: none; stroke: #e98218; stroke-width: 2.5; }
+.weekly circle { fill: #de3859; stroke: white; stroke-width: 1.75; }
+.weekly .daily-value {
+  fill: #bb2748;
+  stroke: white;
+  stroke-width: 4;
+  paint-order: stroke;
+}

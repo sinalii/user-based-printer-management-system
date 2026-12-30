@@ -3,6 +3,7 @@ let adminData = null;
 let managerSignups = [];
 let accessData = null;
 let managerRequestDepartments = [];
+let loadVersion = 0;
 
 function renderDashboard() {
   const context = workspaceContext(dashboard);
@@ -30,6 +31,8 @@ function renderDashboard() {
 }
 
 function showAccess(requirePasswordChange = false) {
+  loadVersion++;
+  liveUpdates.stop();
   quotaEditor.monitor(false);
   monitorActiveQueue(false);
   employeeActivity(false);
@@ -54,15 +57,27 @@ function showAccess(requirePasswordChange = false) {
 }
 
 async function load() {
+  const version = ++loadVersion;
+  liveUpdates.stop();
+  try {
+    await loadDashboard(version);
+  } finally {
+    if (dashboard && version === loadVersion) liveUpdates.start();
+  }
+}
+
+async function loadDashboard(version) {
   let data;
   try {
     data = await request("/api/dashboard");
   } catch (error) {
+    if (version !== loadVersion) return;
     if (error.code !== "PASSWORD_CHANGE_REQUIRED") throw error;
     showAccess(true);
     return;
   }
-  managerRequestDepartments = data.canApplyForManager && !data.managerRequestPending
+  if (version !== loadVersion) return;
+  const requestDepartments = data.canApplyForManager && !data.managerRequestPending
     ? await request("/api/dashboard/manager-request/departments") : [];
   const hasManagementPage = Object.values(managementPages).some((codes) => hasGrant(data, ...codes));
   const [signups, summary, accounts, roles] = await Promise.all([
@@ -71,6 +86,8 @@ async function load() {
     hasGrant(data, ...accountGrants) ? request(adminPath("/users")) : { accounts: [], identities: [] },
     hasGrant(data, ...roleGrants) ? request(adminPath("/roles")) : { roles: [], permissions: [], roleOptions: {} },
   ]);
+  if (version !== loadVersion) return;
+  managerRequestDepartments = requestDepartments;
   managerSignups = signups;
   adminData = summary;
   accessData = hasGrant(data, ...accountGrants, ...roleGrants) ? { ...accounts, ...roles } : null;
@@ -91,6 +108,7 @@ const employeeActivity = createEmployeeActivity();
 const adminJobs = createAdminJobs();
 const quotaEditor = createQuotaEditor();
 const printerDetails = createPrinterDetails();
+const liveUpdates = createLiveUpdates();
 
 $("sidebar-toggle").addEventListener("click", event => {
   const collapsed = $("workspace").classList.toggle("sidebar-hidden");

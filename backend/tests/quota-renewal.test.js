@@ -36,7 +36,7 @@ test("manual starts, monthly renewal, usage reset and cancellation", async t => 
     ALTER TABLE "PrintJob" RENAME COLUMN "reservedQuotaIds" TO "quotaIds";
     ALTER TABLE "PrintJob" ADD "printedPages" int, ADD owner text, ADD "userId" int,
       ADD "departmentId" int, ADD "departmentFallback" text, ADD decision text,
-      ADD "createdAt" timestamptz, ADD "submittedAt" timestamptz, ADD "sourceComputerName" text, ADD "documentName" text;
+      ADD status text, ADD "createdAt" timestamptz, ADD "submittedAt" timestamptz, ADD "sourceComputerName" text, ADD "documentName" text;
     CREATE TABLE "User"(id int, "displayName" text, "printUsername" text, "workEmail" text, "departmentId" int);
     CREATE TABLE "SiteDepartment"(id int, name text);
     INSERT INTO "SiteDepartment" VALUES (1,'Finance');

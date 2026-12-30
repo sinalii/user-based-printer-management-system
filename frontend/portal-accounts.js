@@ -300,5 +300,5 @@ function createPortalAccounts() {
     if (dialog.open) dialog.close();
   }
 
-  return { render: renderPortalAccess, reset };
+  return { render: renderPortalAccess, refreshDirectory: renderPortalAccounts, reset };
 }

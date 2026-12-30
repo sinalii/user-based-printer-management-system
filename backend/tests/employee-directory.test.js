@@ -41,7 +41,7 @@ test("directory sync preserves portal identities when roster emails change", asy
     ALTER TABLE "User" ADD COLUMN "displayName" text;
     CREATE TABLE "PrintJob" ("queueId" text, "jobId" text, owner text, pages int, "printedPages" int, "userId" int,
       "sourceComputerName" text, "documentName" text, "departmentId" int, "departmentFallback" text,
-      decision text, reason text, "createdAt" timestamptz);
+      decision text, reason text, status text, "createdAt" timestamptz);
     INSERT INTO "PrintJob" ("departmentId", pages, decision) VALUES (1,3,'allow'),(1,4,'allow'),(2,9,'allow');
   `);
   const { printDecisions } = require("../src/print-history");

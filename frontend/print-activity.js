@@ -35,7 +35,7 @@ function createPrintActivity() {
     const jobs = dashboard.jobs.filter(matches);
     table("jobs", ["Job ID", "Employee", "Username", "Submitting PC", "Printer", "Document", "Printed pages", "Decision", "Reason", "Time (SLT)"],
       jobs.map((job) => [
-        job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, documentLabel(job), printedPageLabel(job),
+        job.jobId, job.employeeName, job.owner, job.sourceComputerName, job.printer, documentLabel(job), printedPageCell(job),
         jobDecisionBadge(job),
         job.reason?.replaceAll("_", " "), displayDate(job.createdAt),
       ]), term || decision ? "No recent jobs match these filters." : "No print jobs have been recorded.");
@@ -49,12 +49,12 @@ function createPrintActivity() {
         if (job.userId != null) user.append(element("small", "ID " + job.userId, "dashboard-printer-name"));
         const printer = element("div", job.queueId);
         if (job.printer !== job.queueId) printer.append(element("small", job.printer, "dashboard-printer-name"));
-        return [job.employeeName ?? job.owner, user, job.departmentName, job.jobId, printer, printedPageLabel(job), jobDecisionBadge(job),
+        return [job.employeeName ?? job.owner, user, job.departmentName, job.jobId, printer, printedPageCell(job), jobDecisionBadge(job),
           displayDate(job.createdAt), jobDetailsButton(job)];
       }), emptyMessage);
   }
 
-  function renderEmployeeHistory(delay = 0) {
+  function renderEmployeeHistory(delay = 0, background = false) {
     clearTimeout(employeeHistoryTimer);
     const current = ++employeeHistorySequence;
     const personalPage = hasPersonalPage(dashboard) && !$("my-usage").hidden;
@@ -71,7 +71,7 @@ function createPrintActivity() {
     toggle.textContent = expanded ? "Show recent activity" : "View my print history";
     text("employee-activity-title", expanded ? "My Print History" : "My Recent Print Activity");
     $("employee-history-controls").hidden = !expanded;
-    $("employee-history-pager").hidden = true;
+    if (!background) $("employee-history-pager").hidden = true;
     const query = new URLSearchParams(expanded ? {
       search: $("employee-history-search").value,
       decision: $("employee-history-decision").value,
@@ -86,7 +86,7 @@ function createPrintActivity() {
           rows.map((job) => {
             const printer = element("div", job.printer);
             if (job.queueId !== job.printer) printer.append(element("small", job.queueId, "dashboard-printer-name"));
-            return [job.jobId, documentLabel(job), printer, job.pages, printedPageLabel(job), jobDecisionBadge(job),
+            return [job.jobId, documentLabel(job), printer, job.pages, printedPageCell(job), jobDecisionBadge(job),
               displayDate(job.createdAt)];
           }), expanded ? "No personal print jobs match these filters." : "No personal print jobs have been recorded.");
         $("employee-history-pager").hidden = !expanded || (!employeeHistoryOffset && !result.hasNext);
@@ -94,18 +94,20 @@ function createPrintActivity() {
         $("employee-history-next").disabled = !result.hasNext;
         text("employee-history-page", "Page " + (employeeHistoryOffset / portalConfig.historyPageSize + 1));
       } catch (error) {
-        if (current !== employeeHistorySequence) return;
+        if (current !== employeeHistorySequence || background) return;
         $("employee-jobs").replaceChildren(element("p", error.message, "empty"));
       }
     }, delay);
   }
 
-  async function renderPersonalUsage() {
+  async function renderPersonalUsage(background = false) {
     const current = ++personalUsageSequence;
     const quotaList = $("personal-quota-plans");
-    text("personal-department-name", "My Print Usage");
-    metrics("personal-usage-metrics", []);
-    quotaList.replaceChildren(element("p", "Loading department quota…", "secondary"));
+    if (!background) {
+      text("personal-department-name", "My Print Usage");
+      metrics("personal-usage-metrics", []);
+      quotaList.replaceChildren(element("p", "Loading department quota…", "secondary"));
+    }
     try {
       const data = await request("/api/dashboard/personal");
       if (current !== personalUsageSequence) return;
@@ -138,7 +140,7 @@ function createPrintActivity() {
           data.canViewQuota ? "Your department has no active quota plans." : "Quota details are unavailable for your account.", "empty"),
       ]));
     } catch (error) {
-      if (current === personalUsageSequence) quotaList.replaceChildren(element("p", error.message, "empty"));
+      if (!background && current === personalUsageSequence) quotaList.replaceChildren(element("p", error.message, "empty"));
     }
   }
 
@@ -195,5 +197,9 @@ function createPrintActivity() {
     renderEmployeeHistory();
   });
 
-  return { render: renderJobs, renderRows: renderEmployeeActivityJobs, renderHistory: renderEmployeeHistory, showPersonalPage, cancel, reset };
+  function refreshHistory() {
+    if (!$("my-usage").hidden) renderPersonalUsage(true);
+    renderEmployeeHistory(0, true);
+  }
+  return { render: renderJobs, renderRows: renderEmployeeActivityJobs, renderHistory: renderEmployeeHistory, refreshHistory, showPersonalPage, cancel, reset };
 }

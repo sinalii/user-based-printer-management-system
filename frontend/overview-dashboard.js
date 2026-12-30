@@ -207,6 +207,37 @@ ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers
       name: p.name, pages: pagesOf(p), location: locations.get(p.departmentId), over: over.has(p.departmentId),
     })), "Pages printed per printer, highest to lowest");
   }
+  function weeklyUsage(activity = []) {
+    const heading = '<div class="row pad"><h2>Daily print usage</h2><small>Last 7 days</small></div>';
+    if (!activity.length) return `<section>${heading}<p class=pad>No usage data available.</p></section>`;
+    const days = activity.slice(-7);
+    const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
+    const values = days.map(day => Number(day.pages ?? 0));
+    const rawStep = Math.max(1, Math.max(...values) / 5);
+    const scale = 10 ** Math.floor(Math.log10(rawStep));
+    const step = [1, 2, 3, 4, 5, 6, 8, 10].find(n => n * scale >= rawStep) * scale;
+    const ticks = Array.from({ length: 6 }, (_, i) => {
+      const y = 195 - i * 33;
+      return `<path d="M58 ${y}H448"/><text x="50" y="${y + 4}" text-anchor="end">${fmt(i * step)}</text>`;
+    });
+    const points = days.map(({ day }, i) => ({
+      day, pages: values[i], x: 77 + i * 58, y: 195 - values[i] * 33 / step,
+    }));
+    const summary = points.map(p => p.day + ": " + fmt(p.pages) + " pages").join(", ");
+    return `<section class="weekly">${heading}
+      <svg viewBox="0 0 464 232" role="img" aria-label="${esc(summary)}">
+        <text x="8" y="13">Pages printed</text>
+        ${ticks.join("")}
+        <polyline points="${points.map(p => p.x + "," + p.y).join(" ")}"/>
+        ${points.map(({ day, pages, x, y }) => `<g text-anchor="middle">
+          <title>${esc(day)} · ${fmt(pages)} pages</title>
+          <circle cx="${x}" cy="${y}" r="4.5"/>
+          <text class="daily-value" x="${x}" y="${y - 10}">${fmt(pages)}</text>
+          <text x="${x}" y="218">${weekday.format(new Date(day))}</text>
+        </g>`).join("")}
+      </svg>
+    </section>`;
+  }
   function statusChart({ counts, total }) {
     const colors = {
       available: "#20a16e",
@@ -278,7 +309,7 @@ ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers
     currentJobs = jobs;
     const { total = 0, printed = 0, blocked = 0 } = jobs[0] ?? {};
     get("jobRows").innerHTML = jobs.length
-      ? `<table><thead><tr><th>Date & time</th><th>User name</th><th>Document name</th><th>Site / Department</th><th>Printer</th><th>Pages printed</th><th>Status</th></tr></thead><tbody>${jobs.map((job, i) => `<tr tabindex=0 data-job="${i}"><td>${esc(displayDate(job.createdAt))}</td><td>${esc(job.employeeName || job.owner)}</td><td>${esc(documentLabel(job))}<small>${esc(job.jobId)}</small></td><td>${esc(job.site || "—")}<small>${esc(job.localName || job.departmentName)}</small></td><td>${esc(job.printer)}</td><td><b>${esc(printedPageLabel(job))}</b>${job.status === "Blocked" ? `<small>${esc(job.pages)} requested</small>` : ""}</td><td>${pill(job.status, job.status === "Blocked" ? "bad" : job.status === "Printed" ? "" : "warn")}</td></tr>`).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>Date & time</th><th>User name</th><th>Document name</th><th>Site / Department</th><th>Printer</th><th>Pages printed</th><th>Status</th></tr></thead><tbody>${jobs.map((job, i) => `<tr tabindex=0 data-job="${i}"><td>${esc(displayDate(job.createdAt))}</td><td>${esc(job.employeeName || job.owner)}</td><td>${esc(documentLabel(job))}<small>${esc(job.jobId)}</small></td><td>${esc(job.site || "—")}<small>${esc(job.localName || job.departmentName)}</small></td><td>${esc(job.printer)}</td><td><b${printedPageLabel(job) ? "" : ` class="printed-zero" title="${esc(printedPageReason(job))}"` }>${esc(printedPageLabel(job))}</b>${job.status === "Blocked" ? `<small>${esc(job.pages)} requested</small>` : ""}</td><td>${pill(job.status, job.status === "Blocked" ? "bad" : job.status === "Printed" ? "" : "warn")}</td></tr>`).join("")}</tbody></table>`
       : "<p class=pad>No jobs match these filters.</p>";
     get("jobPager").innerHTML =
       `<span aria-live=polite>${jobs.length ? offset + 1 + "–" + (offset + jobs.length) + " of " : ""}${fmt(total)} jobs · ${fmt(printed || 0)} pages printed · ${fmt(blocked)} blocked</span><div class=row><button id=previous ${offset ? "" : "disabled"}>Previous</button><button id=next ${hasNext ? "" : "disabled"}>Next</button></div>`;
@@ -374,7 +405,6 @@ ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers
       bind();
     }
     host.hidden = false;
-    monitor(false);
     access = permissions;
     today = dayFormat.format(new Date());
     printers = inventory;
@@ -390,15 +420,36 @@ ${bars ? `<ol class=ranking>${bars}</ol>` : "<p class=pad>No registered printers
     sites = [...new Set([...(adminData.sites ?? []).map((s) => s.name), ...departments.map((d) => d.site)])];
     if (!sites.includes(selectedSite)) selectedSite = sites[0];
     const breakdown = access.showPrinters && access.showVolume;
-    offset = 0;
-    root.innerHTML = `<link rel="stylesheet" href="overview-dashboard.css">
+    const summary = `
 ${cards(health, pending)}
 ${breakdown && sites.length ? factoryUsage() : ""}
 ${breakdown && sites.length ? `<section id=sitePanel class="${wide ? "wide" : ""}">${sitePanel()}</section>` : ""}
-<div class=charts>${access.showPrinters ? statusChart(health) : ""}</div>
+<div class=charts>${access.showPrinters ? statusChart(health) : ""}${access.showVolume ? weeklyUsage(adminData.analytics.activity) : ""}</div>
 ${breakdown ? printerRanking() : ""}
-${access.showPrinters ? insights(health) : ""}
-${access.showVolume ? historyCard() : ""}`;
+${access.showPrinters ? insights(health) : ""}`;
+    // The history form, current page and polling timer survive chart updates.
+    const live = root.querySelector?.("#overviewSummary");
+    if (live && get("jobFilters")) {
+      const scroll = live.querySelector("#sitePanel .scroll");
+      const top = scroll?.scrollTop, left = scroll?.scrollLeft;
+      live.innerHTML = summary;
+      live.querySelector("#sitePanel .scroll")?.scrollTo(left || 0, top || 0);
+      const { site, departmentId, queueId } = get("jobFilters").elements;
+      if (!get("jobFilters").contains(root.activeElement)) {
+        const keep = [site.value, departmentId.value, queueId.value];
+        site.innerHTML = options("sites", sites.map(s => [s, s]));
+        site.value = keep[0];
+        updateLists(true);
+        departmentId.value = keep[1];
+        updateLists(false);
+        queueId.value = keep[2];
+      }
+      return;
+    }
+    monitor(false);
+    offset = 0;
+    root.innerHTML = `<link rel="stylesheet" href="overview-dashboard.css">
+<div id="overviewSummary">${summary}</div>${access.showVolume ? historyCard() : ""}`;
     if (access.showVolume) updateLists(true);
   }
   function reset() {
@@ -411,5 +462,5 @@ ${access.showVolume ? historyCard() : ""}`;
     selectedSite = null;
     wide = false;
   }
-  return { render, monitor, reset };
+  return { render, monitor, reset, weeklyUsage };
 })();

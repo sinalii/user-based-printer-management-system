@@ -3,7 +3,7 @@ const { includeEarlierPrints } = require("./quota-accounting");
 const { roleIds } = require("./roles");
 const { printerHealth, recent } = require("./printer-health");
 const { renewQuotas } = require("./quota-renewal");
-const { unconfirmedJobs, adminQuotaUsage, employeeKey, printHistory, quotaUsage, withMonthlyAllowance } = require("./print-history");
+const { weeklyPrintUsage, unconfirmedJobs, adminQuotaUsage, employeeKey, printHistory, quotaUsage, withMonthlyAllowance } = require("./print-history");
 const { notificationFeed, markRead } = require("./notification-history");
 const { sessionToken } = require("./dashboard-auth");
 const { pendingAccess, accountAccess, has, printScope, departmentScope, scopedJobs } = require("./access-control");
@@ -262,7 +262,9 @@ function registerDashboard(app, pool) {
     const reporting = ["reports.view_all", "reports.view_department", "reports.view_own"].some((permission) => has(user, permission));
     const reportParams = printScope(user, "reports");
     const jobBreakdown = jobBreakdownFor(role);
-    const [jobs, quotas, departments, agents, printers, requests, totals, requestableQuotas, contributions] = await Promise.all([
+    const showDepartmentWeek = role === "manager" && managedDepartmentId != null &&
+      ["printjobs.view_department", "printjobs.view_all", "reports.view_department", "reports.view_all"].some(code => has(user, code));
+    const [jobs, quotas, departments, agents, printers, requests, totals, requestableQuotas, contributions, week] = await Promise.all([
       role === "manager" ? pool.query(
         `SELECT j.*, ${employeeKey} AS "employeeKey", q.name AS printer
          FROM ${printHistory} j JOIN "PrinterQueue" q ON q.id = j."queueId"
@@ -272,7 +274,7 @@ function registerDashboard(app, pool) {
         [...jobParams, managedDepartmentId],
       ) : pool.query(
         `SELECT j."jobId", j."queueId", j."userId", j.owner, j."employeeName", j."departmentName", j.pages, j."printedPages", j."sourceComputerName", j."documentName",
-                j.decision, j.reason, j."createdAt", q.name AS printer
+                j.decision, j.reason, j."queueStatus", j."createdAt", q.name AS printer
          FROM ${printHistory} j JOIN "PrinterQueue" q ON q.id = j."queueId"
          WHERE ${scopedJobs}
          ORDER BY j."createdAt" DESC, j."queueId", j."jobId" LIMIT 100`,
@@ -330,10 +332,11 @@ function registerDashboard(app, pool) {
          FROM ${printHistory} j WHERE ${scopedJobs} AND ${currentMonth}
          GROUP BY 1, 2, 3 ORDER BY 2, 7 DESC, 4 LIMIT 500`, reportParams,
       ) : { rows: [] },
+      showDepartmentWeek ? weeklyPrintUsage(pool, managedDepartmentId) : { rows: [] },
     ]);
     res.json({
       role, roles: [role], permissions, username, displayName: user.displayName,
-      totals: totals.rows[0] ?? null, contributions: contributions.rows,
+      totals: totals.rows[0] ?? null, contributions: contributions.rows, departmentWeek: week.rows,
       managerRequestPending: user.requestedDepartmentId !== null,
       managedDepartmentId, managedDepartmentIds: managedDepartmentId === null ? [] : [managedDepartmentId],
       jobs: jobs.rows, quotas: quotas.rows, departments: departments.rows,
@@ -361,7 +364,7 @@ function registerDashboard(app, pool) {
     const { rows } = await pool.query(
       `SELECT j."jobId", j."userId", j.owner, COALESCE(j."employeeName", j.owner) AS "employeeName",
           j."departmentName", j."queueId", q.name AS printer, j."sourceComputerName", j."documentName",
-          j.pages, j.decision, j.reason, j."createdAt", j."printedPages"
+          j.pages, j.decision, j.reason, j."queueStatus", j."createdAt", j."printedPages"
        FROM ${printHistory} j
        JOIN "PrinterQueue" q ON q.id = j."queueId"
        WHERE ${scopedJobs} AND ${currentMonth}
@@ -383,7 +386,7 @@ function registerDashboard(app, pool) {
         typeof offset !== "string" || !/^\d{1,10}$/.test(offset) || Number(offset) > 2147483647)
       return res.sendStatus(400);
     const { rows } = await pool.query(
-      `SELECT j."jobId", j."queueId", j."documentName", j.pages, j."printedPages", j.decision, j.reason, j."createdAt", q.name AS printer
+      `SELECT j."jobId", j."queueId", j."documentName", j.pages, j."printedPages", j.decision, j.reason, j."queueStatus", j."createdAt", q.name AS printer
        FROM ${printHistory} j JOIN "PrinterQueue" q ON q.id = j."queueId"
        WHERE j."userId" = $1 AND ($2::text = '' OR j.decision = $2)
          AND ($3::text = '' OR strpos(lower(concat_ws(' ', j."jobId", j."documentName", q.name, q.id)), lower($3)) > 0)

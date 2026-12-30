@@ -35,16 +35,23 @@ test("role saves preview the change and submit the original grants for conflict 
   app.adminPath = path => path;
   app.request = async (_, options) => { body = options.body; };
   app.text = () => {};
-  const column = app.createRoleColumn(role, true);
-  column.draft.clear();
-  column.updateSaveState();
-  const save = column.header.children[1];
-  await save.click();
+  const save = {};
+  app.dashboard = { permissions: ["permissions.manage"] };
+  app.accessData.roles = [role];
+  app.document = { getElementById: () => save, createElement: app.element };
+  let input;
+  app.table = (_, headers, rows) => { input = rows[0][2].children[0]; };
+  app.accessData.permissions[0].accessType = "view";
+  app.renderRoleMatrix();
+  input.checked = false;
+  input.change();
+  assert.equal(save.disabled, false);
+  await save.onclick();
   assert.match(preview, /2 assigned accounts/);
   assert.match(preview, /Revoke View users/);
   assert.equal(body, undefined);
   accept = true;
-  await save.click();
+  await save.onclick();
   assert.deepEqual([...body.previousPermissions], ["users.view"]);
   assert.equal(body.permissions.length, 0);
   assert.equal(save.disabled, true);
@@ -123,20 +130,19 @@ test("admin site chart separates matching department names and handles zero conf
   const [siteCharts, ranking] = root.innerHTML.split("<h2>Print usage by printer</h2>");
   assert.doesNotMatch(siteCharts, />Other</);
   assert.match(ranking.split("</ol>")[0], />Other<.*South \/ IT.*width:100%.*&lt;Office&gt;.*width:50%.*>Desk</s);
-  assert.match(root.innerHTML, /South\.IT/);
+  assert.match(siteCharts, /Overall usage by site.*North.*>4<.*South.*>6</s);
   assert.match(root.innerHTML, /Empty<small>0 depts/);
   assert.doesNotMatch(siteCharts, /shared reference/);
   dashboard.permissions.push("quotas.view");
   dashboard.quotas = [{ departmentId: 0, periodType: "monthly", allocated: 8, used: 4,
     startDate: "2000-01-01", endDate: "2099-12-31" }];
   app.renderAdminOverview(printers, 0);
-  const card = root.innerHTML.split("Print usage by department")[1].split("</ol>")[0];
-  assert.match(card, /South\.IT.*shared reference.*width:0\.6%.*6 \/ 1,000/s);
-  assert.match(card, /North\.IT.*width:50%.*4 \/ 8/s);
+  assert.doesNotMatch(root.innerHTML, /Print usage by department/);
+  assert.match(root.innerHTML, /North.*>4<.*South.*>6</s);
   dashboard.quotas[0].normalPages = 3;
   app.renderAdminOverview(printers, 0);
   assert.match(root.innerHTML, /stroke="#b42338"/);
-  assert.match(root.innerHTML, /<li class="above-monthly"><div><strong>North\.IT.*1 page above the normal monthly quota of 3.*4 \/ 8/s);
+  assert.match(root.innerHTML, /Above normal monthly quota/);
   app.renderAdminOverview([], 0);
   assert.match(root.innerHTML, /No registered printers/);
   assert.doesNotMatch(root.innerHTML, /NaN|Infinity/);
@@ -155,9 +161,14 @@ test("quota blocks show a reason and zero printed pages", () => {
   const job = { decision: "block", reason: "quota_exceeded", pages: 10, printedPages: null };
   assert.deepEqual(app.jobDecisionBadge(job), ["block", "Blocked (quota exceeded)"]);
   assert.equal(app.printedPageLabel(job), 0);
-  assert.equal(app.printedPageLabel({ decision: "allow" }), "Unconfirmed");
+  assert.equal(app.printedPageLabel({ decision: "allow" }), 0);
+  assert.match(app.printedPageReason(job), /Blocked.*quota exceeded/);
+  assert.match(app.printedPageReason({ queueStatus: "Printing, PaperOut, Retained" }), /Out of paper/);
+  assert.match(app.printedPageReason({ queueStatus: "Blocked" }), /Blocked/);
+  assert.match(app.printedPageReason({ queueStatus: "Printing, Retained" }), /not confirmed/);
+  assert.equal(app.printedPageReason({ printedPages: 3, queueStatus: "PaperOut" }), "");
   app.dashboard.role = "manager";
-  assert.equal(app.printedPageLabel({ decision: "observed" }), "—");
+  assert.equal(app.printedPageLabel({ decision: "observed" }), 0);
   assert.equal(app.printedPageLabel(job), 0);
   assert.equal(app.confirmationDetail({ blockedJobs: "1", unconfirmedJobs: "4" }), "1 job blocked");
   assert.equal(app.confirmationDetail({ blockedJobs: "0" }), "0 jobs blocked");
@@ -204,14 +215,14 @@ test("manager metrics use only the managed department's recorded usage", () => {
 
 test("employee contributions use the full monthly allocation and preserve overages", () => {
   const app = portal();
-  app.element = () => ({ setAttribute() {}, append(bar, label) { this.bar = bar; this.label = label; } });
-  const one = app.departmentContribution("1", 600);
-  assert.equal(one.label, "1 / 600 (0.17%)");
-  assert.equal(one.bar.max, 600);
-  assert.equal(one.bar.value, 1);
-  assert.equal(app.departmentContribution("0", 600).label, "0 / 600 (0%)");
-  assert.equal(app.departmentContribution("750", 600).label, "750 / 600 (125%)");
-  assert.match(app.departmentContribution("14", undefined), /14 pages.*unavailable/);
+  app.element = (_, label) => ({ label, style: { setProperty() {} }, children: [],
+    setAttribute() {}, addEventListener() {}, append(...children) { this.children.push(...children); } });
+  const chart = app.contributionChart([1, 0, 750].map(printedPages =>
+    ({ employee: "User", jobs: 1, printedPages })), { allocated: 600 });
+  const plot = chart.children.at(-1).children[1];
+  assert.deepEqual(plot.children.slice(1).map(column => column.children[2].label),
+    ["0.17% of quota", "0% of quota", "125% of quota"]);
+  assert.match(app.contributionChart([{ printedPages: 14 }]).children[1].label, /No active monthly quota/);
 });
 
 test("normal monthly quota warnings ignore reservations and keep extra pages available", () => {
@@ -341,7 +352,7 @@ test("portal starts with the declared HTML controls and routes password changes"
     endDate: control(), allocated: control(), autoRenew: control(),
   };
   const app = portal({
-    document: { getElementById: id => nodes.get(id) },
+    document: { getElementById: id => nodes.get(id), addEventListener() {} },
     window: { addEventListener() {} }, location: { hash: "#login" }, history: { replaceState() {} },
     clearTimeout,
     fetch: async () => ({ ok: false, status: 403, json: async () => ({ code: "PASSWORD_CHANGE_REQUIRED" }) }),
@@ -419,7 +430,7 @@ test("opening notifications clears seen counts but keeps newly arrived notificat
     showModal() { this.open = true; },
   });
   const ids = ["notifications-button", "notifications-read-all", "notifications",
-    "notification-data", "notification-status", "notification-heading"];
+    "notification-data", "notification-status", "notification-heading", "overview-dashboard", "notification-insights"];
   const nodes = new Map(ids.map(id => [id, control()]));
   const seen = { read: false, newAvailable: false, patches: [] };
   const app = portal({
@@ -492,7 +503,7 @@ test("department history requests only the selection and ignores late responses"
   const nodes = {};
   const dashboard = { role: "admin", permissions: ["printjobs.view_all"] };
   const app = portal({ dashboard, document: {
-    getElementById: id => nodes[id] ??= { value: "", addEventListener() {} },
+    getElementById: id => nodes[id] ??= { value: "", addEventListener() {}, querySelectorAll: () => [] },
   } });
   const pending = [];
   const tables = [];
@@ -592,6 +603,67 @@ test("quota page refreshes confirmed usage and ignores late responses after navi
   await pending;
   assert.equal(displayed, 22);
   assert.equal(next, null);
+});
+
+test("live updates refresh manager charts and jobs, pause in hidden tabs and discard late results", async () => {
+  const dashboard = { role: "manager", username: "alex", permissions: [], jobs: [], departmentWeek: [] };
+  const week = { hidden: false };
+  let callback, delay, visibility, resolve, notifications = 0, charts = 0, jobs = 0;
+  const app = portal({
+    dashboard, adminData: null, accessData: null, managerSignups: [],
+    document: {
+      getElementById: id => id === "department-week" ? week : { hidden: true, addEventListener() {} },
+      addEventListener(name, handler) { if (name === "visibilitychange") visibility = handler; },
+    },
+    setTimeout(fn, ms) { callback = fn; delay = ms; },
+    clearTimeout() { callback = null; },
+    notifications: { refresh() { notifications++; } },
+    printActivity: { render() { jobs++; } },
+  });
+  app.request = () => new Promise(done => { resolve = done; });
+  app.renderAgents = app.renderQuotaSummary = app.renderQuotaRequests = () => {};
+  app.renderDepartmentOverview = () => { charts++; };
+  const updates = app.createLiveUpdates();
+  updates.start();
+  assert.equal(delay, 15000);
+  const first = callback();
+  resolve({ ...dashboard, jobs: [{ jobId: "new" }], departmentWeek: [{ day: "2026-12-30", pages: 42 }] });
+  await first;
+  assert.equal(charts, 1);
+  assert.equal(jobs, 1);
+  assert.match(week.innerHTML, /42 pages/);
+  app.document.hidden = true;
+  visibility();
+  assert.equal(callback, null);
+  app.document.hidden = false;
+  visibility();
+  assert.equal(delay, 0);
+  assert.equal(notifications, 1);
+  const pending = callback();
+  updates.stop();
+  resolve({ ...dashboard, jobs: [] });
+  await pending;
+  assert.equal(dashboard.jobs.length, 1);
+  assert.equal(callback, null);
+});
+
+test("live updates refresh employee history without redrawing unchanged charts", async () => {
+  const dashboard = { role: "employee", permissions: [], personalTotals: { printedPages: 2 } };
+  let callback, charts = 0, history = 0;
+  const app = portal({
+    dashboard, adminData: null, accessData: null, managerSignups: [],
+    document: { getElementById: () => ({ hidden: true, addEventListener() {} }), addEventListener() {} },
+    setTimeout(fn) { callback = fn; }, clearTimeout() {},
+    printActivity: { refreshHistory() { history++; } },
+  });
+  app.renderEmployeeOverview = () => { charts++; };
+  app.request = async () => ({ ...dashboard, personalTotals: { printedPages: 5 } });
+  app.createLiveUpdates().start();
+  await callback();
+  await callback();
+  assert.equal(history, 2);
+  assert.equal(charts, 1);
+  assert.equal(dashboard.personalTotals.printedPages, 5);
 });
 
 test("active queue refreshes visible jobs and stops on navigation", async () => {

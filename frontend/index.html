@@ -23,6 +23,7 @@
   <script src="navigation.js" defer></script>
   <script src="admin.js" defer></script>
   <script src="admin-views.js" defer></script>
+  <script src="live-updates.js" defer></script>
   <script src="dashboard.js" defer></script>
 </head>
 <body>
@@ -195,6 +196,7 @@
               <div class="section-heading"><h2 id="quota-summary-title" data-icon="chart">Active Department Quotas</h2><span id="manager-quota-context" class="secondary" hidden>Shared across department printers</span></div>
               <div id="quota-meter" class="meter"></div>
             </section>
+            <div class="card" id="department-week" hidden></div>
             <section class="card" id="printers-panel" hidden>
               <div class="section-heading"><h2 id="printer-panel-title" data-icon="printer">Department printers</h2></div>
               <div id="manager-printer-health"></div>
@@ -412,7 +414,6 @@
           </section>
           <section class="card" id="discovery-controls">
             <div class="section-heading"><h2>Printer management</h2>
-              <a id="download-agent" href="/api/dashboard/admin/installer" download>Download Windows agent</a>
             </div>
             <p>Install once per PC. For a shared Windows printer, install on the PC hosting the queue. For direct connections, approve each PC separately.</p>
             <div class="dialog-actions">

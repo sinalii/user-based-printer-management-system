@@ -1,4 +1,4 @@
-const { unconfirmedJobs, employeeKey, printHistory } = require("./print-history");
+const { unconfirmedJobs, employeeKey, printHistory, weeklyPrintUsage } = require("./print-history");
 const { randomUUID } = require("node:crypto");
 const { requirePermission } = require("./user-admin");
 const { departmentScope, has } = require("./access-control");
@@ -88,7 +88,7 @@ function registerAdminAnalytics(router, pool) {
         !["", "Printed", "Blocked", "Held", "Unconfirmed"].includes(status))) return res.sendStatus(400);
     const filtered = `SELECT ${overview ? 'j."departmentId",' : ''} ${employeeKey} AS employee, j."jobId", j."userId", j.owner, j."employeeName", j."departmentName",
               j."queueId", q.name AS printer, j."sourceComputerName", j."documentName", j.pages,
-              j.decision, j.reason, j."createdAt", j."printedPages"
+              j.decision, j.reason, j."queueStatus", j."createdAt", j."printedPages"
        FROM ${printHistory} j
        JOIN "PrinterQueue" q ON q.id = j."queueId"
        WHERE ($1::text = '' OR strpos(lower(concat_ws(' ', j."jobId", j."userId", j.owner, j."employeeName",
@@ -236,15 +236,7 @@ async function adminAnalytics(pool, user) {
       FROM "PrinterQueue" q LEFT JOIN "WindowsAgent" a ON a."queueId" = q.id
       WHERE q."deletedAt" IS NULL AND ($1::int[] IS NULL OR q."departmentId" = ANY($1)) GROUP BY q.id`,
       [managePrinters ? null : departmentScope(user)]),
-    run(allJobs, `WITH volume AS (
-        SELECT ${jobDay} AS day, sum(j."printedPages") AS pages
-        FROM ${printHistory} j WHERE ${jobDay} BETWEEN ${today} - 6 AND ${today}
-        GROUP BY 1
-      )
-      SELECT to_char(${today} - days.ago, 'YYYY-MM-DD') AS day, COALESCE(volume.pages, 0) AS pages
-      FROM generate_series(6, 0, -1) AS days(ago)
-      LEFT JOIN volume ON volume.day = ${today} - days.ago
-      ORDER BY days.ago DESC`),
+    allJobs ? weeklyPrintUsage(pool, null) : { rows: [] },
     run(allJobs, `SELECT COALESCE(d.name, j."departmentName") AS department,
         count(*) FILTER (WHERE j.decision <> 'observed')::int AS jobs,
         COALESCE(sum(j."printedPages"), 0) AS pages, ${unconfirmedJobs} AS "unconfirmedJobs",

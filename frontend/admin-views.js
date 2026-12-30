@@ -16,16 +16,16 @@ function buildAdminAnalytics(data, managerCount) {
   };
 }
 
-function renderAdminAnalytics() {
+function renderAdminAnalytics(background = false) {
   const summary = buildAdminAnalytics(adminData, managerSignups.length);
   const { printers, pending } = summary;
   if (dashboard.role === "admin") {
     renderAdminOverview(printers, pending);
   }
-  renderPrinterAnalytics(summary);
+  renderPrinterAnalytics(summary, background);
   renderHeldJobs();
   renderReportMetrics(summary);
-  renderSystemSettings(adminData.analytics);
+  renderSystemSettings(adminData.analytics, background);
 }
 
 function printerActions(printer) {
@@ -79,7 +79,7 @@ function renderPrinterCosts(printers) {
   update();
 }
 
-function renderPrinterAnalytics({ printers, assigned, printedPages }) {
+function renderPrinterAnalytics({ printers, assigned, printedPages }, background) {
   renderPrinterCosts(printers);
   metrics("printer-metrics", [
     ["Registered printers", printers.length], ["Printers assigned to departments", assigned],
@@ -90,6 +90,7 @@ function renderPrinterAnalytics({ printers, assigned, printedPages }) {
     printers.map((p) => [p.name, printerBadge(p), p.id, p.location, p.windowsQueue, p.hosts, p.registeredAgents,
       printedPages ? Math.round(Number(p.pages) / printedPages * 100) + "%" : null,
       ...(manage ? [printerActions(p)] : [])]), "No printer queues are registered.");
+  if (background && $("printer-inventory").querySelector("form[data-editing], form:focus-within, details[open]")) return;
   const registered = printers.filter(p => {
     const bindings = adminData.discoveries?.filter(r => r.queueId === p.id);
     return !bindings?.length || bindings.some(r => ["approved", "disabled"].includes(r.status));
@@ -126,19 +127,21 @@ function renderReportMetrics({ approvalCounts, managerCount, requestCount, pendi
   ]);
 }
 
-function renderSystemSettings({ sync, configuration }) {
+function renderSystemSettings({ sync, configuration }, background) {
   table("directory-health", ["Started (SLT)", "Finished (SLT)", "Directory sync", "Computers", "Result"],
     sync.map((run) => [run.status === "queued" ? null : displayDate(run.startedAt), displayDate(run.finishedAt),
       titleCase(run.status), run.computerCount, run.error]),
     "No directory synchronization runs have been recorded.");
+  $("sync-now").disabled = sync.some((run) => run.status === "running" || run.status === "queued");
   const settingsForm = $("system-settings-form");
+  if (background && (settingsForm.dataset.editing || settingsForm.matches(":focus-within"))) return;
+  delete settingsForm.dataset.editing;
   const canManageSettings = dashboard.permissions.includes("system.settings.manage");
   settingsForm.hidden = !canManageSettings;
   settingsForm.elements.directorySyncEnabled.value = String(configuration.directorySyncEnabled);
   settingsForm.elements.directorySyncIntervalMinutes.value = configuration.directorySyncIntervalMinutes ?? "";
   settingsForm.elements.notificationsEnabled.value = String(configuration.notificationsEnabled);
   settingsForm.elements.operationalNote.value = configuration.operationalNote ?? "";
-  $("sync-now").disabled = sync.some((run) => run.status === "running" || run.status === "queued");
 }
 
 function createPrinterDetails() {

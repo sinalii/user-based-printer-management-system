@@ -136,6 +136,7 @@ function createNotifications() {
       clearNotifications();
       return;
     }
+    if (document.hidden) return;
     const sequence = ++notificationSequence;
     const button = $("notifications-button");
     try {
@@ -143,8 +144,12 @@ function createNotifications() {
       if (sequence !== notificationSequence) return;
       button.hidden = !enabled;
       if (!enabled && $("notifications").open) $("notifications").close();
-      items = enabled ? incoming : [];
-      renderItems();
+      const next = enabled ? incoming : [];
+      if (JSON.stringify(items) !== JSON.stringify(next) || !items.length || readAll.disabled || $("notification-status").textContent) {
+        items = next;
+        renderItems();
+      }
+      if ($("notifications").open) updateInsights();
     } catch (error) {
       if (sequence !== notificationSequence) return;
       if (error.status === 401 || error.status === 403) {
@@ -159,7 +164,7 @@ function createNotifications() {
     }
   }
 
-  $("notifications-button").addEventListener("click", () => {
+  function updateInsights() {
     const host = $("overview-dashboard");
     const insights = !host.hidden ? host.shadowRoot?.getElementById("insights")
       : !$("organisation-analytics").hidden ? $("organisation-insights") : null;
@@ -171,10 +176,15 @@ function createNotifications() {
         $("notifications").close();
         if (location.hash !== "#overview") history.pushState(null, "", "#overview");
         route();
-        insights.focus({ preventScroll: true });
-        insights.scrollIntoView({ block: "center" });
+        const target = host.hidden ? $("organisation-insights") : host.shadowRoot?.getElementById("insights");
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "center" });
       };
     }
+  }
+
+  $("notifications-button").addEventListener("click", () => {
+    updateInsights();
     $("notifications").showModal();
     markRead(items.slice());
     refreshNotifications();

@@ -9,6 +9,9 @@ function renderWorkspaceHeader({ manager, employee }) {
   workspace.classList.toggle("employee-workspace", employee);
   workspace.classList.toggle("single-page-workspace", manager || employee);
   $("manager-hero").hidden = !manager;
+  const week = $("department-week");
+  week.hidden = !manager || !dashboard.departmentWeek?.length;
+  week.innerHTML = week.hidden ? "" : overviewDashboard.weeklyUsage(dashboard.departmentWeek);
   $("employee-hero").hidden = !employee;
   if (employee) text("employee-greeting", "Welcome, " + (dashboard.displayName || username) + ".");
   $("manager-quota-context").hidden = !manager;
@@ -201,11 +204,13 @@ function contributionChart(users, plan) {
   return chart;
 }
 
-function renderQuotaSummary({ admin, manager }) {
+function renderQuotaSummary({ admin, manager }, background = false) {
   const { departments, quotas } = dashboard;
-  $("quota-form").elements.departmentId.replaceChildren(...(adminData?.departments ?? departments)
-    .map(({ id, name }) => new Option(name, id)));
-  renderRequestPeriods();
+  if (!background) {
+    $("quota-form").elements.departmentId.replaceChildren(...(adminData?.departments ?? departments)
+      .map(({ id, name }) => new Option(name, id)));
+  }
+  if (!$("request-dialog").open) renderRequestPeriods();
   table("quotas", ["Department", "Period", "Start Date", "End Date", "Quota Usage"],
     quotas.map((quota) => [quota.department, quotaPeriodLabel(quota.period), quota.startDate, quota.endDate,
       quotaUsageBar(quota, quota.department + " quota")]), "No quotas have been configured.");

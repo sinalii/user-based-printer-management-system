@@ -6,7 +6,8 @@ const portalConfig = Object.freeze({
   recentJobLimit: 20,
   searchDelayMs: 180,
   filterDelayMs: 200,
-  notificationIntervalMs: 60_000,
+  notificationIntervalMs: 15_000,
+  dashboardIntervalMs: 15_000,
   departmentReferencePages: 1000,
   overviewLimit: 5,
 });
