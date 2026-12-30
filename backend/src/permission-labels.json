@@ -64,16 +64,6 @@
     "module": "Administration",
     "accessType": "view"
   },
-  "policies.manage": {
-    "description": "Configure print policies",
-    "module": "Administration",
-    "accessType": "manage"
-  },
-  "policies.view": {
-    "description": "View configured print policies",
-    "module": "Administration",
-    "accessType": "view"
-  },
   "printers.manage": {
     "description": "Configure printer queues",
     "module": "Administration",

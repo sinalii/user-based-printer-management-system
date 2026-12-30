@@ -147,14 +147,6 @@ model WindowsAgent {
 
 // Print decisions and quotas
 
-model PrintPolicy {
-  id       Int     @id @default(autoincrement())
-  name     String  @unique
-  maxPages Int
-  decision String
-  enabled  Boolean @default(true)
-}
-
 model PrintJob {
   sourceComputerName String?
   quotaIds Int[] @default([])

@@ -12,7 +12,6 @@ const { adminAnalytics, registerAdminAnalytics, printerDetails } = require("./ad
 const validId = (id) => Number.isInteger(id) && id > 0 && id <= 2147483647;
 const validName = (name) => typeof name === "string" && !!name.trim() && name.trim().length <= 120;
 const queueIdPattern = /^[a-zA-Z0-9_-]{1,64}$/;
-const listPolicies = 'SELECT id, name, "maxPages", decision, enabled FROM "PrintPolicy" ORDER BY name, id';
 
 function registerAdmin(app, pool) {
   const router = express.Router();
@@ -29,7 +28,7 @@ function registerAdmin(app, pool) {
     const managePrinters = may("printers.manage");
     const printerInventory = managePrinters || (may("printers.view") && allJobs);
     const manageDepartments = may("departments.manage", "printers.manage", "quotas.manage", "users.create", "users.update", "managers.review");
-    const [totals, printers, computers, managers, policies, audit, departments, analytics, sites] = await Promise.all([
+    const [totals, printers, computers, managers, audit, departments, analytics, sites] = await Promise.all([
       allJobs ? pool.query(`SELECT count(*) AS jobs, count(*) FILTER (WHERE decision = 'block') AS blocked,
         count(*) FILTER (WHERE decision = 'hold') AS held,
         COALESCE(sum("printedPages"), 0) AS pages, ${unconfirmedJobs} AS "unconfirmedJobs" FROM ${printHistory} j`) : empty,
@@ -59,7 +58,6 @@ function registerAdmin(app, pool) {
         LEFT JOIN "SiteDepartment" d ON d.id = u."departmentId"
         LEFT JOIN "EmployeePrintRoster" e ON e.username = u."printUsername" AND e.email = u."workEmail"
         ORDER BY u."printUsername", u.id`) : empty,
-      may("policies.view", "policies.manage") ? pool.query(listPolicies) : empty,
       may("audit.view") ? pool.query('SELECT id, action, subject, "createdAt" FROM "AdminAudit" ORDER BY id DESC LIMIT 100') : empty,
       may("departments.view") || manageDepartments ? pool.query(`SELECT d.id, d.name, d."localName", d."siteId", d.site,
         (SELECT count(*) FROM "PrinterQueue" q WHERE q."deletedAt" IS NULL AND q."departmentId" = d.id) AS printers,
@@ -80,16 +78,11 @@ function registerAdmin(app, pool) {
       lanInstaller: Boolean(process.env.AGENT_LAN_IP),
       discoveries: managePrinters && may("agents.manage") && user.role === "admin"
         ? await require("./discovery").inventory(pool) : [],
-      policies: policies.rows, audit: audit.rows, sites: sites.rows, departments: departments.rows, analytics,
+      audit: audit.rows, sites: sites.rows, departments: departments.rows, analytics,
       settings: {
         secureCookies: Boolean(req.secure || process.env.DASHBOARD_SECURE_COOKIE === "true"),
       },
     });
-  });
-
-  router.get("/policies", requirePermission("policies.view"), async (_req, res) => {
-    const { rows } = await pool.query(listPolicies);
-    res.json(rows);
   });
 
   router.patch("/departments/:id", requirePermission("departments.manage"), async (req, res) => {
@@ -158,26 +151,6 @@ function registerAdmin(app, pool) {
     const { name } = req.body ?? {};
     if (!validName(name)) return res.status(400).json({ error: "Enter a printer name." });
     const { rowCount } = await pool.query('UPDATE "PrinterQueue" SET name = $2 WHERE id = $1', [req.params.id, name.trim()]);
-    if (!rowCount) return res.sendStatus(404);
-    res.sendStatus(204);
-  });
-
-  router.post("/policies", requirePermission("policies.manage"), async (req, res) => {
-    const { name, maxPages, decision } = req.body ?? {};
-    if (!validName(name) || !validId(maxPages) || !["block", "hold"].includes(decision)) {
-      return res.status(400).json({ error: "Enter a policy name, a positive page limit, and an outcome." });
-    }
-    const { rowCount } = await pool.query(`INSERT INTO "PrintPolicy" (name, "maxPages", decision)
-      VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING`, [name.trim(), maxPages, decision]);
-    if (!rowCount) return res.status(409).json({ error: "A policy with this name already exists." });
-    res.sendStatus(201);
-  });
-
-  router.patch("/policies/:id", requirePermission("policies.manage"), async (req, res) => {
-    const id = Number(req.params.id);
-    const { enabled } = req.body ?? {};
-    if (!validId(id) || typeof enabled !== "boolean") return res.sendStatus(400);
-    const { rowCount } = await pool.query('UPDATE "PrintPolicy" SET enabled = $2 WHERE id = $1', [id, enabled]);
     if (!rowCount) return res.sendStatus(404);
     res.sendStatus(204);
   });

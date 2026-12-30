@@ -51,6 +51,7 @@ async function setup(t) {
   app.use(express.json());
   registerDashboardAuth(app, pool);
   registerDashboard(app, pool);
+  require("../src/admin").registerAdmin(app, pool);
   const router = express.Router();
   const actor = { id: 99, username: "primary", role: "admin" };
   router.use((req, res, next) => {
@@ -70,6 +71,25 @@ async function setup(t) {
     });
   return { db, send, actor };
 }
+
+test("admin login loads the summary without a policy table even with legacy grants", async t => {
+  const { db, send } = await setup(t);
+  await db.exec(`
+    INSERT INTO "Role" VALUES (1,'Administrator');
+    INSERT INTO "Permission" VALUES (2,'policies.view',true,false,false);
+    ALTER TABLE "SystemSetting" ADD "directorySyncEnabled" boolean,
+      ADD "directorySyncIntervalMinutes" int, ADD "operationalNote" text;
+  `);
+  const password = "test-admin-only";
+  await db.query('INSERT INTO "User" ("printUsername","roleId","passwordHash") VALUES ($1,1,$2)',
+    ["admin", await require("../src/dashboard-auth").passwordHash(password)]);
+  const login = await send("/api/auth/login", { username: "admin", password });
+  assert.equal(login.status, 204);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const summary = await send("/api/dashboard/admin", undefined, "GET", cookie);
+  assert.equal(summary.status, 200);
+  assert.ok((await summary.json()).analytics);
+});
 
 test("employee signup needs admin approval and keeps the chosen password", async t => {
   const { db, send } = await setup(t);

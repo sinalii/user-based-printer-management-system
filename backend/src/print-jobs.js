@@ -95,21 +95,14 @@ async function decideJob(client, queueId, { jobId, owner, pages, sourceComputerN
   if (!assignmentMatches)
     reason = sourceComputerName ? "employee_pc_assignment_mismatch" : "missing_source_computer";
 
-  const { rows: [policy] } = pages === null || !assignmentMatches ? { rows: [] } : await client.query(
-    `SELECT id, decision FROM "PrintPolicy" WHERE enabled AND "maxPages" < $1
-     ORDER BY (decision = 'block') DESC, "maxPages", id LIMIT 1`, [pages],
-  );
-  if (policy) {
-    decision = policy.decision;
-    reason = `print_policy_${policy.id}`;
-  } else if (unsupportedFormat && assignmentMatches) {
+  if (unsupportedFormat && assignmentMatches) {
     reason = "unsupported_spool_format";
   }
-  if (decision !== "block" && assignmentMatches && billingDepartment.departmentId && pages !== null) {
+  if (assignmentMatches && billingDepartment.departmentId && pages !== null) {
     const day = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit",
     }).format(now);
-    const checkOnly = Boolean(policy) || unsupportedFormat;
+    const checkOnly = unsupportedFormat;
     const quota = await reserve(client, billingDepartment.departmentId, day, pages, { checkOnly });
     if (!quota.allowed) {
       decision = quota.configured ? "block" : "hold";

@@ -145,7 +145,6 @@ test("only confirmed pages settle once across overlapping plans", async t => {
     CREATE TABLE "EmployeePcAssignment"("computerName" text,email text,department text);
     INSERT INTO "EmployeePcAssignment" VALUES ('PC1','alex@example.org','IT');
     CREATE VIEW "DepartmentLookup" AS SELECT * FROM "Department";
-    CREATE TABLE "PrintPolicy"(id int,enabled boolean,"maxPages" int,decision text);
   `);
   const decide = (n, pages, unsupportedFormat = false) => require("../src/print-jobs").decideJob(client, "q", {
     jobId: key(n), owner: "alex", sourceComputerName: "PC1", documentName: "test",
@@ -163,10 +162,6 @@ test("only confirmed pages settle once across overlapping plans", async t => {
   assert.equal((await decide(6, 10, true)).decision, "block");
   assert.equal((await decide(7, 4, true)).decision, "hold");
   assert.equal((await decide(8, null)).decision, "hold");
-  await db.exec(`INSERT INTO "PrintPolicy" VALUES (1,true,3,'hold')`);
-  assert.equal((await decide(9, 10)).decision, "block");
-  assert.equal((await decide(10, 4)).decision, "hold");
-  await db.exec('DELETE FROM "PrintPolicy"');
   await check(5,0);
   assert.equal((await decide(11, 5)).decision, "allow");
   assert.equal((await decide(12, 1)).decision, "block");
